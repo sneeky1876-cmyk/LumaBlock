@@ -1,5 +1,5 @@
 export const defaults = {
-  enabled:true, extended:true, twitch:true, ads:true, trackers:true, popups:true, cosmetic:true,
+  enabled:true, extended:true, twitch:true, twitchPreview:false, ads:true, trackers:true, popups:true, cosmetic:true,
   youtube:true, interstitials:true, strictPopups:true, scams:true, trustedSites:[],
   autoUpdate:true, theme:'system', allowlist:[], blocked:[]
 }

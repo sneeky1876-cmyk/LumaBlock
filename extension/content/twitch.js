@@ -8,6 +8,7 @@
     [data-test-selector="ad-banner-default-id"]:not(:has(video)),
     [data-test-selector="ad-banner-default-text"],
     [data-test-selector="ad-cta-button"],
+    [data-test-selector="sda-wrapper"]:not(:has(.video-ref)),
     :is(#twilight-sticky-footer-root .advertisement,
       [data-a-target="stream-display-ad"], [data-test-selector="stream-display-ad"],
       [data-a-target="channel-leaderboard-ad"], .stream-display-ad,
@@ -66,12 +67,92 @@
       document.querySelectorAll('[data-luma-twitch-overlay]').forEach(node=>node.removeAttribute('data-luma-twitch-overlay'))
     }
   }
+  const previewSelector = '.pbyp-player-instance video,video.pbyp-player-instance,.picture-by-picture-player video'
+  let previewTimer, currentPreview, previewSince, switchedAt, mirror, usePreview
+  function restore() {
+    if (!mirror) return
+    const {main,small,canvas,frame,volume,muted,wasMuted} = mirror
+    small.cancelVideoFrameCallback(frame)
+    canvas.remove()
+    small.muted = muted
+    small.volume = volume
+    main.muted = wasMuted
+    mirror = undefined
+  }
+
+  function displayPreview(main,small) {
+    const canvas = document.createElement('canvas')
+    canvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none;object-fit:contain;z-index:1'
+    const context = canvas.getContext('2d',{alpha:false})
+    if (!context) return
+    mirror = {main,small,canvas,muted:small.muted,volume:small.volume,wasMuted:main.muted,updated:performance.now()}
+    function draw() {
+      if (!mirror || mirror.canvas!==canvas) return
+      if (!small.isConnected || !main.isConnected || small.paused || small.readyState<2) return restore()
+      try {
+        if (canvas.width!==small.videoWidth || canvas.height!==small.videoHeight) {
+          canvas.width = small.videoWidth
+          canvas.height = small.videoHeight
+        }
+        context.drawImage(small,0,0)
+        if (!canvas.isConnected) {
+          main.parentElement.append(canvas)
+          small.volume = main.volume
+          small.muted = mirror.wasMuted
+          main.muted = true
+        }
+        mirror.updated = performance.now()
+        mirror.frame = small.requestVideoFrameCallback(draw)
+      } catch { restore() }
+    }
+    mirror.frame = small.requestVideoFrameCallback(draw)
+  }
+
+  function checkPreview() {
+    const small = document.querySelector(previewSelector)
+    const valid = small && !small.paused && small.readyState>=2 && small.videoWidth && small.getClientRects().length
+    const next = valid ? small : null
+    if (next!==currentPreview) {
+      restore()
+      currentPreview = next
+      previewSince = performance.now()
+      switchedAt = -Infinity
+      window.dispatchEvent(new CustomEvent('lumablock:preview',{detail:!!next}))
+    }
+    if (!next || !usePreview) return
+    const main = Array.from(document.querySelectorAll('.video-ref video,.video-player__container video'))
+      .find(video=>video!==small && !video.matches(previewSelector) && video.getBoundingClientRect().width>small.getBoundingClientRect().width)
+    const now = performance.now()
+    if (mirror && (mirror.main!==main || now-mirror.updated>900 || main.paused)) restore()
+    if (!main || main.paused || mirror || now-previewSince<2200 || now-switchedAt<5500) return
+    displayPreview(main,small)
+  }
+  window.addEventListener('lumablock:stream-status',event=>{
+    if (event.detail==='replacement') {
+      switchedAt = performance.now()
+      restore()
+    }
+  })
+  function stopPreview() {
+    clearInterval(previewTimer)
+    previewTimer = undefined
+    restore()
+    currentPreview = undefined
+    window.dispatchEvent(new CustomEvent('lumablock:preview',{detail:false}))
+  }
+  window.addEventListener('pagehide',stopPreview)
   let enabled = false
   let revision = 0
   function apply(settings={}) {
     const allowed = settings.allowlist?.some(d=>host===d || host.endsWith('.'+d))
     enabled = !allowed && settings.enabled!==false && settings.ads!==false && settings.twitch!==false
     window.dispatchEvent(new CustomEvent('lumablock:twitch',{detail:enabled}))
+    usePreview = settings.twitchPreview === true
+    if (!enabled || !usePreview) restore()
+    if (enabled && !previewTimer) {
+      checkPreview()
+      previewTimer = setInterval(checkPreview,400)
+    } else if (!enabled) stopPreview()
     const sheets = document.adoptedStyleSheets
     const index = sheets.indexOf(styles)
     const hide = enabled && settings.cosmetic!==false

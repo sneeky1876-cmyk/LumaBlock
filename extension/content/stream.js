@@ -4,9 +4,14 @@
   const name = 'luma-' + crypto.randomUUID()
   const channel = new BroadcastChannel(name)
   let enabled = false
+  let previewChannel = ''
+  window.addEventListener('lumablock:preview',event=>{
+    previewChannel = event.detail === true ? location.pathname.split('/')[1].toLowerCase() : ''
+    configure()
+  })
   let lastBlock = -Infinity
   function configure() {
-    channel.postMessage({enabled})
+    channel.postMessage({enabled,previewChannel})
   }
   window.addEventListener('lumablock:twitch',event=>{
     enabled = event.detail === true
@@ -14,7 +19,10 @@
   })
   channel.onmessage = ({data})=>{
     if (data === 'ready') configure()
-    if (enabled && data === 'replacement' && performance.now()-lastBlock > 30000) {
+    if (enabled && (data==='replacement' || data==='unavailable')) {
+      window.dispatchEvent(new CustomEvent('lumablock:stream-status',{detail:data}))
+    }
+    if (enabled && data === 'count' && performance.now()-lastBlock > 30000) {
       lastBlock = performance.now()
       window.dispatchEvent(new Event('lumablock:replaced'))
     }
@@ -24,8 +32,12 @@
     const bus = new BroadcastChannel(channelName)
     const nativeFetch = self.fetch.bind(self)
     const streams = new Map()
+    const preferred = new Map()
+    let previewLogin = ''
     let active = false
     bus.onmessage = ({data})=>{
+      if (typeof data?.enabled !== 'boolean') return
+      previewLogin = data.previewChannel
       active = data.enabled === true
       if (!active) streams.clear()
     }
@@ -53,7 +65,8 @@
       return /#EXT-X-CUE-OUT|twitch-stitched|stitched-ad|twitch-maf-ad|X-TV-TWITCH-AD-|\/adsquared\//i.test(text)
     }
 
-    async function alternate(stream,type,signal) {
+    async function alternate(stream,candidate,signal) {
+      const [type,platform='web'] = candidate.split(':')
       // Public stream only. No account headers, page cookies or proxy.
       const options = {credentials:'omit',signal,redirect:'error',referrerPolicy:'no-referrer'}
       const response = await nativeFetch('https://gql.twitch.tv/gql',{
@@ -61,13 +74,14 @@
         headers:{'Client-ID':'kimne78kx3ncx6brgo4mv6wki5h1ko','Content-Type':'text/plain;charset=UTF-8'},
         body:JSON.stringify({
           operationName:'PlaybackAccessToken',
-          query:'query PlaybackAccessToken($login:String!,$type:String!){streamPlaybackAccessToken(channelName:$login,params:{platform:"web",playerBackend:"mediaplayer",playerType:$type}){value signature}}',
-          variables:{login:stream.login,type}
+          query:'query PlaybackAccessToken($login:String!,$type:String!,$platform:String!){streamPlaybackAccessToken(channelName:$login,params:{platform:$platform,playerBackend:"mediaplayer",playerType:$type}){value signature}}',
+          variables:{login:stream.login,type,platform}
         })
       })
       const token = (await response.json()).data?.streamPlaybackAccessToken
       if (!token?.signature || !token.value) throw Error()
       const master = new URL(stream.master)
+      master.searchParams.set('platform',platform)
       master.searchParams.set('sig',token.signature)
       master.searchParams.set('token',token.value)
       master.searchParams.set('p',String(Math.floor(Math.random()*10000000)))
@@ -86,15 +100,27 @@
           text.includes('#EXT-X-ENDLIST')) throw Error()
       // Require matching timelines. Anchor segment numbers to Twitch's original clock.
       const sequence = /#EXT-X-MEDIA-SEQUENCE:(\d+)/
-      const clock = /#EXT-X-PROGRAM-DATE-TIME:([^\r\n]+)/
-      const start = Date.parse(original.match(clock)?.[1])
-      const offset = (Date.parse(text.match(clock)?.[1])-start)/1000
-      const duration = Number(text.match(/#EXTINF:([\d.]+)/)?.[1])
+      const timestamps = playlist=>Array.from(
+        playlist.matchAll(/^#EXT-X-PROGRAM-DATE-TIME:([^\r\n]+)/gm),
+        match=>Date.parse(match[1]))
+      const nativeTimes = timestamps(original)
+      const backupTimes = timestamps(text)
       const first = Number(original.match(sequence)?.[1])
-      if (!duration || !Number.isFinite(first+offset) || !sequence.test(text) ||
-          Math.abs(offset)>8 || Math.abs(duration-Number(original.match(/#EXTINF:([\d.]+)/)?.[1]))>0.1) throw Error()
-      const number = first+Math.round(offset/duration)
-      if (number<0) throw Error()
+      if (!Number.isFinite(first) || !sequence.test(text)) throw Error()
+      // The first segment after a discontinuity can be shorter than its neighbors.
+      // Use the nearest pair of actual timestamps to establish the offset.
+      let difference = Infinity
+      let number
+      for (const [i,time] of nativeTimes.entries()) {
+        for (const [j,other] of backupTimes.entries()) {
+          const delta = Math.abs(time-other)
+          if (delta < difference) {
+            difference = delta
+            number = first+i-j
+          }
+        }
+      }
+      if (difference>1100 || number<0 || Math.abs(nativeTimes.at(-1)-backupTimes.at(-1))>8000) throw Error()
       const absolute = path=>new URL(path,url).href
       return text.replace(sequence,'#EXT-X-MEDIA-SEQUENCE:'+number)
         .replace(/^([^#\r\n][^\r\n]*)/gm,absolute)
@@ -113,16 +139,23 @@
         }
         const probe = async type=>{
           const url = await alternate(stream,type,controller.signal)
-          return {url,text:await clean(stream,url,original,controller.signal)}
+          return {type,url,text:await clean(stream,url,original,controller.signal)}
         }
-        const winner = await Promise.any(['popout','site'].map(probe)).catch(()=>{
-          if (controller.signal.aborted) throw Error()
-          return Promise.any(['mobile_web','embed'].map(probe))
-        })
+        // Race small groups so a slow web response cannot consume the entire deadline.
+        const candidates = new Set([preferred.get(stream.login), 'site:ps4', 'popout',
+          'site:android', 'site', 'mobile_web', 'embed'])
+        candidates.delete(undefined)
+        const order = [...candidates]
+        const winner = await Promise.any(order.map(async (type,index)=>{
+          if (index>=2) await new Promise(resolve=>setTimeout(resolve,240*Math.floor(index/2)))
+          if (controller.signal.aborted || !active) throw Error()
+          return probe(type)
+        }))
+        preferred.set(stream.login,winner.type)
         stream.backup = winner.url
         return winner.text
       } catch {
-        stream.retry = Date.now() + 5000
+        stream.retry = Date.now() + 3200
         stream.backup = null
       } finally {
         clearTimeout(timer)
@@ -149,16 +182,22 @@
         const stream = streams.get(url.href)
         if (!stream) return response
         const original = await response.clone().text()
-        if (!hasAd(original)) {
+        const previewActive = previewLogin === stream.login && Number(stream.size.split('x')[1]) > 360
+        if (!hasAd(original) && !previewActive) {
           stream.backup = null
           stream.retry = 0
-          stream.replaced = false
+          stream.counted = false
           return response
         }
         const text = await replace(stream,original)
-        if (!text || !active || streams.get(url.href)!==stream) return response
-        if (!stream.replaced) bus.postMessage('replacement')
-        stream.replaced = true
+        if (!active || streams.get(url.href)!==stream) return response
+        if (!text) {
+          bus.postMessage('unavailable')
+          return response
+        }
+        bus.postMessage('replacement')
+        if (!stream.counted) bus.postMessage('count')
+        stream.counted = true
         const headers = new Headers(response.headers)
         headers.delete('content-length')
         headers.delete('content-encoding')
@@ -172,7 +211,7 @@
     construct(target,args,receiver) {
       const parts = args[0]
       if (Array.isArray(parts) && parts.length===1 && typeof parts[0]==='string' &&
-          /^importScripts\(['"]https:\/\/assets\.twitch\.tv\/assets\/amazon-ivs-wasmworker[^'"]+\.js['"]\)/.test(parts[0])) {
+          /^\s*importScripts\(['"]https:\/\/assets\.twitch\.tv\/assets\/amazon-ivs-wasmworker[^'"]+\.js['"]\)/.test(parts[0])) {
         args[0] = [prefix,parts[0]]
       }
       return Reflect.construct(target,args,receiver)

@@ -17,7 +17,12 @@
   let enabled = false
   let revision = 0
   let player
-  let attempt
+  let attempted = false
+  let lastAction
+  let programLength
+  window.addEventListener('lumablock:duration',event=>{
+    if (Number.isFinite(event.detail)) programLength = event.detail
+  })
   let normalSource
   let timer
 
@@ -31,31 +36,55 @@
     const video = player.querySelector('video.html5-main-video') || player.querySelector('video')
     const ad = player.matches('.ad-showing, .ad-interrupting')
     if (!ad) {
-      if (attempt && chrome.runtime?.id) chrome.runtime.sendMessage({type:'youtubeBlock'}).catch(()=>{})
-      attempt = undefined
-      if (video?.currentSrc) normalSource = video.currentSrc
+      if (attempted && chrome.runtime?.id) chrome.runtime.sendMessage({type:'youtubeBlock'}).catch(()=>{})
+      attempted = false
+      lastAction = undefined
+      if (video?.currentSrc && !video.paused && video.currentTime>1) normalSource = video.currentSrc
       return
     }
-    // Retry only while the player reports an ad. A visible skip control can
-    // become enabled without a DOM mutation when a countdown finishes.
-    timer = setTimeout(check,250)
+    timer = setTimeout(check,120)
+    const source = video?.currentSrc
+    const now = performance.now()
+    const same = lastAction && lastAction.video===video && lastAction.source===source &&
+      lastAction.duration===video?.duration
     const button = [...player.querySelectorAll(skipButtons)].find(el=>
       !el.disabled && el.getAttribute('aria-disabled') !== 'true' && visible(el))
-    if (button && button !== attempt?.button) {
-      attempt = {button}
+    if (button && (!same || button!==lastAction.button || now-lastAction.time>800)) {
+      attempted = true
+      lastAction = {button,video,source,duration:video?.duration,time:now}
       button.click()
       return
     }
-    // Seek only a separate, short and fully seekable ad clip. A main video
-    // with an inserted ad on the same timeline must never be jumped to its end.
-    if (attempt || !video?.currentSrc || !normalSource || normalSource === video.currentSrc ||
-        !player.classList.contains('ad-showing') || ![...player.querySelectorAll('.ytp-ad-text, .ytp-ad-preview-text, .ytp-ad-duration-remaining')].some(visible) ||
-        !Number.isFinite(video.duration) || video.duration <= 0 || video.duration > 90 ||
-        video.seeking || video.ended || !video.seekable.length ||
-        video.seekable.end(video.seekable.length-1) < video.duration-0.1) return
-    attempt = {video}
-    video.currentTime = video.duration
+    // A pod can reuse both the element and the same blob URL. Only retry
+    // after a failed seek or a new clip, never seek a known program source.
+    if (!source || normalSource===source || !player.classList.contains('ad-showing') ||
+        !Number.isFinite(video.duration) || video.duration<=0 || video.duration>180 ||
+        video.seeking || video.ended || video.currentTime>=video.duration-0.1 ||
+        !video.seekable.length || video.seekable.end(video.seekable.length-1)<video.duration-0.1 ||
+        (same && now-lastAction.time<(lastAction.button ? 200 : 550))) return
+    const indicators = [...player.querySelectorAll(
+      '.ytp-ad-text, .ytp-ad-preview-text, .ytp-ad-duration-remaining, .ytp-ad-badge, .ytp-ad-simple-ad-badge, .ytp-ad-player-overlay, .ytp-ad-visit-advertiser-button'
+    )].filter(visible)
+    if (!indicators.length) return
+    programLength = undefined
+    window.dispatchEvent(new Event('lumablock:duration-request'))
+    if (programLength && Math.abs(programLength-video.duration)<1.5) return
+    // Without a known program duration or previous source, require a
+    // countdown matching the media clock. Language-independent, e.g. 0:15.
+    if (!programLength && !normalSource && !indicators.some(el=>{
+      const match = el.textContent.match(/\b(\d{1,2}):(\d{2})\b/)
+      return match && Math.abs(Number(match[1])*60+Number(match[2])-(video.duration-video.currentTime))<1.6
+    })) return
+    lastAction = {video,source,duration:video.duration,time:now}
+    try {
+      video.currentTime = video.duration
+      attempted = true
+    } catch { /* The source can detach during a transition. */ }
   }
+  // Reset the throttle for a newly loaded clip, even on a reused blob URL.
+  document.addEventListener('loadedmetadata',event=>{
+    if (event.target===lastAction?.video) lastAction = undefined
+  },true)
   const observer = new MutationObserver(check)
   function findPlayer() {
     if (!enabled) return
@@ -63,7 +92,8 @@
     if (player !== next) {
       observer.disconnect()
       player = next
-      attempt = normalSource = undefined
+      lastAction = normalSource = undefined
+      attempted = false
       if (player) observer.observe(player,{childList:true,subtree:true,attributes:true,
         attributeFilter:['class','disabled','aria-disabled','hidden']})
     }
@@ -84,7 +114,8 @@
     if (enabled) return findPlayer()
     clearTimeout(timer)
     observer.disconnect()
-    player = attempt = normalSource = undefined
+    player = lastAction = normalSource = undefined
+    attempted = false
   }
   async function load() {
     const current = ++revision
@@ -92,7 +123,7 @@
     if (current===revision) apply(settings)
   }
   window.addEventListener('lumablock:youtube-ready',notify)
-  for (const event of ['DOMContentLoaded','yt-navigate-finish','yt-player-updated','loadedmetadata','playing'])
+  for (const event of ['DOMContentLoaded','yt-navigate-finish','yt-player-updated','loadedmetadata','durationchange','canplay','playing'])
     document.addEventListener(event,findPlayer,true)
   window.addEventListener('pageshow',event=>{ if (event.persisted && chrome.runtime?.id) load() })
   chrome.storage.local.onChanged.addListener(({settings})=>{

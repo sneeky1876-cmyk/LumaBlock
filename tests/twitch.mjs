@@ -28,7 +28,8 @@ try {
     }
     if (url.hostname==='gql.twitch.tv') {
       requests++
-      const type = route.request().postDataJSON().variables.type
+      const {type,platform} = route.request().postDataJSON().variables
+      if (mode==='platform' && platform!=='ps4') return route.fulfill({status:503,headers})
       if (mode==='fallback' && type!=='mobile_web') return route.fulfill({status:503,headers})
       if (mode==='error') return route.fulfill({status:503,headers})
       body = JSON.stringify({data:{streamPlaybackAccessToken:{signature:'sig',value:'backup'}}})
@@ -76,6 +77,16 @@ try {
   mode='fallback'
   await read(master)
   assert.match(await read(media+'native.m3u8?_HLS_msn=3'),/live.ts/)
+  mode='platform'
+  await read(master)
+  assert.match(await poll(),/live.ts/)
+  mode='normal'
+  await page.evaluate(()=>window.dispatchEvent(new CustomEvent('lumablock:preview',{detail:true})))
+  await page.waitForTimeout(100)
+  assert.match(await poll(),/live.ts/)
+  await page.evaluate(()=>window.dispatchEvent(new CustomEvent('lumablock:preview',{detail:false})))
+  await page.waitForTimeout(100)
+  assert.match(await poll(),/native.ts/)
   for (mode of ['low','audio','ads','error']) {
     await read(master)
     assert.match(await poll(),/native.ts/,mode)
@@ -85,6 +96,24 @@ try {
   await ui.goto(new URL('ui/options.html',worker.url()).href)
   await ui.waitForFunction(async()=> (await chrome.runtime.sendMessage({type:'state'})).stats.total.ads===1,undefined,{timeout:3000})
   await ui.click('[href="#protection"]')
+  await ui.click('[data-toggle=twitchPreview]')
+  await page.bringToFront()
+  await page.evaluate(()=>{
+    document.querySelector('.video-player').innerHTML = '<div class="video-ref" style="position:relative;width:640px"><video width="640"></video></div><div class="pbyp-player-instance"><video width="200" muted></video></div>'
+    for (const video of document.querySelectorAll('video')) {
+      const canvas = document.createElement('canvas')
+      const paint = canvas.getContext('2d')
+      paint.fillStyle = video.muted?'lime':'red'
+      setInterval(()=>paint.fillRect(0,0,300,150),50)
+      video.srcObject = canvas.captureStream(20)
+      video.play()
+    }
+  })
+  await page.waitForSelector('.video-ref canvas',{timeout:6000})
+  assert.equal(await page.locator('.video-ref video').evaluate(v=>v.muted),true)
+  await page.locator('.pbyp-player-instance').evaluate(el=>el.remove())
+  await page.waitForSelector('.video-ref canvas',{state:'detached',timeout:2000})
+  assert.equal(await page.locator('.video-ref video').evaluate(v=>v.muted),false)
   await ui.click('[data-toggle=twitch]')
   await page.waitForSelector('.stream-display-ad',{state:'visible',timeout:6000})
   mode='clean'
