@@ -13,7 +13,7 @@ Chrome 145 introduced [top-frame domain exclusions](https://developer.chrome.com
 
 ## Controls
 
-- **Streaming** includes [YouTube](docs/youtube.md) startup recovery and [Spotify and SoundCloud](docs/audio.md) web filtering. To prioritize Twitch continuity, turn on **Protection → Use Twitch preview during ads**. A lower-resolution feed may play temporarily while HD alternatives are checked.
+- **Streaming** includes [YouTube](docs/youtube.md) startup recovery and [Spotify and SoundCloud](docs/audio.md) web filtering. To prioritize Twitch continuity, turn on **Protection → Allow lower quality during Twitch ads**. Refresh Twitch after changing protection. The bundled [TwitchAdSolutions VAFT](docs/twitch.md) uses the native player for both video and audio.
 
 - **Global protection** pauses all categories and custom blocks. An OFF badge indicates a global pause. Filter downloads have their own switch.
 - **Site switch** exempts the displayed hostname and all subdomains. A parent exception may need removal before a child can be protected. Reload after changing rules to restore or remove previously loaded content.
@@ -25,7 +25,7 @@ Strict popup protection, interstitial hiding and scam warnings start enabled. Un
 
 ## Privacy and permissions
 
-Twitch protection can request alternative public playback from Twitch during detected breaks. Nine direct HTTPS requests go to easylist.to, filters.adtidy.org, raw.githubusercontent.com and big.oisd.nl daily when enabled, or on demand. These hosts receive the connection IP address. Downloads omit credentials and referrers. No page content, browsing history, tab URLs or personal rules are submitted. The browser stores filter data, settings, user-entered domains and aggregate counts locally. Per-tab counters use session storage and span navigations in that tab.
+Twitch protection can request alternate playback directly from Twitch using signed-out or current Twitch session headers. Nine direct HTTPS requests go to easylist.to, filters.adtidy.org, raw.githubusercontent.com and big.oisd.nl daily when enabled, or on demand. These hosts receive the connection IP address. Filter downloads omit credentials and referrers. No page content, browsing history, tab URLs or personal rules are submitted. The browser stores filter data, settings, user-entered domains and aggregate counts locally. Per-tab counters use session storage and span navigations in that tab.
 
 | Capability | Purpose |
 | --- | --- |
@@ -64,4 +64,4 @@ Statistics count matched requests and popup interventions. A single visible ad c
 
 [Architecture](docs/architecture.md) · [Filter maintenance](docs/filters.md) · [Page protection](docs/content.md) · [Roadmap](docs/roadmap.md)
 
-LumaBlock is distributed under [GNU GPL version 3](LICENSE). EasyList and EasyPrivacy are used under GPL version 3 or later. See [filter attribution](extension/data/NOTICE.md) for authorship and modifications. Playwright is a development dependency licensed under Apache 2.0 and is excluded from the extension.
+LumaBlock is distributed under [GNU GPL version 3](LICENSE). EasyList and EasyPrivacy are used under GPL version 3 or later. See [filter attribution](extension/data/NOTICE.md) for authorship and modifications. The bundled TwitchAdSolutions code retains its [MIT license](extension/data/TwitchAdSolutions-LICENSE.txt). Playwright is a development dependency licensed under Apache 2.0 and is excluded from the extension.

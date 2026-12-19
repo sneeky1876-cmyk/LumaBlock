@@ -1,29 +1,29 @@
-# Twitch live protection
+# Twitch playback
 
-The Twitch toggle applies to top-level Twitch web, mobile and player pages. Enable both global protection and Ads, then reload Twitch. Allowlisted sites bypass the feature. Display-slot hiding also requires cosmetic filtering.
+LumaBlock 0.8.0 bundles [TwitchAdSolutions VAFT 68.23.1](https://github.com/Helli24/TwitchAdSolutions/tree/0f4c2961da070d27d1b2c0285e2faca0f47e2663) under its [MIT license](../extension/data/TwitchAdSolutions-LICENSE.txt). Do not run a separate VAFT userscript alongside it.
 
-## Playback
+## Controls and audio
 
-The main-world script recognizes Twitch's Amazon IVS worker bootstrap at document start. It adds a local fetch wrapper to that worker. The isolated script sends the user's enabled state and controls a removable stylesheet. The worker tracks the live channel master playlist and matches individual media playlists to their advertised variants.
+Enable Protection, Ads and Twitch, then refresh the Twitch tab. Global pause, site exceptions, the Twitch switch and quality settings require a page refresh to replace an already running playback worker. These controls cover top-level Twitch pages listed in the manifest. Cosmetic filtering separately controls display ads and localized labels.
 
-The page requests the popout profile for ordinary site live playback and retries the original GraphQL request if Twitch declines. The channel page and native controls stay in place.
+VAFT detects ad markers in Twitch playlists, checks alternative playback types, filters ad segments and manages recovery in Twitch's own media player. Video and audio use the same playback pipeline. LumaBlock no longer enlarges the chat preview or transfers sound between two video elements. It tries source profiles first. **Allow lower quality during Twitch ads** reuses the former preview preference and permits VAFT's 360p fallback. It does not lock Twitch's adaptive quality.
 
-Playlist markers, player ad labels and active previews trigger staggered searches across ten playback profiles. The worker remembers successful profiles for the channel. It checks resolution, frame rate, codecs, advertised bandwidth and timestamps before switching. It can recover a live tail of three or more segments after a completed ad break. Each search has a 1.9 second deadline and failed searches back off for 2.2 seconds.
+Twitch may deliver ads on every feed. Playback can pause, drop quality or show an ad. VAFT can reload the player to clear mixed audio and video buffers or restore source quality. This can briefly interrupt playback. The badge counts clean playlist replacements at most once per 30 seconds. It cannot verify the content of decoded frames or audio.
 
-On a picture-by-picture request, the worker can prepare up to three full-quality variant URLs for 20 seconds. A slow HD probe may finish after a preview wins and is checked again on the next poll. With preview enabled, the worker can request Android autoplay and picture-by-picture variants directly. This approach draws on [TTV AB](https://github.com/GosuDRM/TTV-AB) and [Purple](https://github.com/arthurbolsoni/Purple-adblock). A preview request can start the search early. The worker accepts a lower resolution with the same audio codec, giving HD another 300 ms once a clean backup arrives. It retries HD every eight seconds during continued playlist updates and checks for two consecutive unmarked polls before releasing a working backup.
+## Local integration
 
-On failure or mismatch the player gets its original response. Video ads can play during a break, especially when every version has ads, the timing differs or Twitch changes its player. By default the extension leaves the video element, mute and volume controls alone. Twitch's player can still adapt quality. Matching playlist metadata cannot guarantee perceptual quality, sample rate or uninterrupted playback. Separate client-side ad players, VOD, clips and third-party embeds are outside this implementation.
+The isolated content script reads extension settings, starts the bundled main-world script and handles cosmetics and counts. The adaptation restricts worker wrapping to classic IVS blobs, appends Twitch's original worker bootstrap without eval, handles low-latency playlist query parameters, disables upstream update requests and removes the public ad simulation commands. No new permissions or external proxies are used.
 
-Under Protection, **Use Twitch preview during ads** is optional. When the live preview starts playing, it can immediately fill the video area beneath Twitch controls while full-quality recovery runs. Audio transfers to the preview and returns when the preview disappears, stalls, or protection stops. When the main player fetches two distinct segments from a checked HD playlist, reaches at least 720p and plays past its previous buffer, the preview can give way to the main player during the break. This is a playback heuristic. It cannot verify the content of individual frames. Preview quality may be lower. This approach was informed by [StreamXR’s player observations](https://github.com/FauxxYT/StreamXR/blob/main/docs/twitch.md) and [Twitch Ads Dodger](https://addons.mozilla.org/en-US/firefox/addon/twitch-ads-dodger/).
+VAFT runs inside the Twitch page. It can reuse Twitch session headers for Twitch playback requests, try signed-out playback, and use Twitch local storage for player settings. The GraphQL relay only accepts the Twitch GraphQL endpoint and rejects redirects. LumaBlock receives a replacement event without playlist URLs or session headers. Upstream debug messages can include playback details. Avoid sharing raw logs.
 
-The player hides ad labels, banners and associated calls to action using known selectors and German and English player text.
+## Maintenance and tests
 
-## Privacy and counting
+The checked-in extension/content/vaft.js works offline as part of the package. To reproduce it from the pinned upstream bytes in PowerShell, run
 
-The additional requests use Twitch GraphQL, Usher and Twitch video hosts. They include the channel name and public playback parameters, omit browser credentials and use no external proxy. Playlist addresses and signatures stay in the worker's memory. A successful replacement adds one ad count, rate-limited to once per 30 seconds per page across workers. The badge shows the total for that tab. A replacement measures a playlist substitution, not verified viewing time saved.
+    New-Item -ItemType Directory -Force output
+    Invoke-WebRequest https://raw.githubusercontent.com/Helli24/TwitchAdSolutions/0f4c2961da070d27d1b2c0285e2faca0f47e2663/vaft/vaft.user.js -OutFile output/upstream.js
+    node scripts/vendor-vaft.mjs output/upstream.js
+    npm run build
+    node tests/twitch.mjs
 
-## Research and testing
-
-The alternate-player approach and timing checks draw on [TwitchAdSolutions VAFT](https://github.com/Helli24/TwitchAdSolutions/tree/0f4c2961da070d27d1b2c0285e2faca0f47e2663) and [reports on ad-filled alternatives](https://github.com/Helli24/TwitchAdSolutions/issues/36). LumaBlock implements its own worker integration. It ships no downloaded userscript. See the [MIT notice](../extension/data/TwitchAdSolutions-LICENSE.txt).
-
-Run npm run build and node tests/twitch.mjs for the local Chromium fixture. It checks worker injection, replacement and recovery, rejection of lower resolution and different audio codecs, unavailable backups, counting and disabling protection. Live verification requires a separate viewing session.
+The adaptation script verifies SHA-256 and fails on missing patch contexts. Review upstream changes and licensing before updating the pin. The Chromium fixture checks local IVS worker interception, clean and marked playlists, low-latency parameters, HD and autoplay selection, unchanged preview mute state, controls, counts and site exceptions. Live delivery varies by account, channel and region.
