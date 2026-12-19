@@ -75,7 +75,7 @@
     }
   }
   const previewSelector = '.pbyp-player-instance video,video.pbyp-player-instance,.picture-by-picture-player video'
-  let previewTimer, currentPreview, switchedAt, mirror, usePreview
+  let previewTimer, currentPreview, mirror, usePreview, stalled
   // Keep the mirror inside a video-only stacking context. Twitch positions
   // its buttons and menus in a sibling of the video container.
   const layers = new CSSStyleSheet()
@@ -101,13 +101,17 @@
 
   function displayPreview(main,small) {
     const canvas = document.createElement('canvas')
-    canvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none;object-fit:contain;z-index:auto'
+    canvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none;object-fit:contain;z-index:1'
     const context = canvas.getContext('2d',{alpha:false})
     if (!context) return
     mirror = {main,small,canvas,muted:small.muted,volume:small.volume,wasMuted:main.muted,updated:performance.now()}
     function draw() {
       if (!mirror || mirror.canvas!==canvas) return
-      if (!small.isConnected || !main.isConnected || small.paused || small.readyState<2) return restore()
+      if (!main.isConnected) return restore()
+      if (small.paused || small.readyState<2) {
+        mirror.frame = small.requestVideoFrameCallback(draw)
+        return
+      }
       try {
         if (canvas.width!==small.videoWidth || canvas.height!==small.videoHeight) {
           canvas.width = small.videoWidth
@@ -130,39 +134,36 @@
   }
 
   function checkPreview() {
-    const small = document.querySelector(previewSelector)
-    const valid = small && !small.paused && small.readyState>=2 && small.videoWidth && small.getClientRects().length
-    const next = valid ? small : null
+    const now = performance.now()
+    // Keep the last good frame during short buffering gaps and React remounts.
+    // A stalled element must produce a new frame before it can take over again.
+    if (mirror && now-mirror.updated>1500 && !document.hidden) {
+      stalled = mirror.small
+      const video = stalled
+      video.requestVideoFrameCallback(()=>{ if (stalled===video) stalled = undefined })
+      restore()
+    }
+    const playable = video=>video && video!==stalled && video.isConnected && video.matches(previewSelector) &&
+      !video.paused && video.readyState>=2 && video.videoWidth && video.getClientRects().length
+    const next = playable(currentPreview) ? currentPreview :
+      Array.from(document.querySelectorAll(previewSelector)).find(playable) || null
+    if (!next && mirror && mirror.main.isConnected && !mirror.main.paused && now-mirror.updated<1000) return
     if (next!==currentPreview) {
       restore()
       currentPreview = next
-      switchedAt = -Infinity
       window.dispatchEvent(new CustomEvent('lumablock:preview',{detail:!!next}))
     }
     if (!next || !usePreview) return
-    const main = Array.from(document.querySelectorAll('.video-ref video,.video-player__container video'))
-      .find(video=>video!==small && !video.matches(previewSelector) && video.getBoundingClientRect().width>small.getBoundingClientRect().width)
-    const now = performance.now()
-    if (mirror && (mirror.main!==main || now-mirror.updated>900 || main.paused)) restore()
-    if (!main || main.paused || mirror || now-switchedAt<5500) return
-    displayPreview(main,small)
+    const main = Array.from(document.querySelectorAll('.video-ref video,.video-player__container video,.video-player video'))
+      .filter(video=>video!==next && !video.matches(previewSelector) && !video.paused &&
+        video.getBoundingClientRect().width>next.getBoundingClientRect().width)
+      .sort((a,b)=>b.clientWidth-a.clientWidth)[0]
+    if (mirror && (mirror.main!==main || !mirror.canvas.isConnected)) restore()
+    if (!main || mirror || main.parentElement.contains(next)) return
+    displayPreview(main,next)
   }
-  window.addEventListener('lumablock:stream-status',event=>{
-    if (event.detail==='replacement') {
-      switchedAt = performance.now()
-      // Wait until the main decoder has actually displayed the replacement.
-      const current = mirror
-      if (current && !current.returning) {
-        current.returning = true
-        current.main.requestVideoFrameCallback(()=>{
-          if (current===mirror && switchedAt!==-Infinity) restore()
-        })
-      }
-    } else {
-      switchedAt = -Infinity
-      if (enabled) checkPreview()
-    }
-  })
+  // The main player may have seconds of ads buffered after a clean playlist
+  // arrives. Keep the same live source until Twitch removes its preview.
   function stopPreview() {
     document.removeEventListener('playing',checkPreview,true)
     document.removeEventListener('loadeddata',checkPreview,true)
@@ -170,6 +171,7 @@
     previewTimer = undefined
     restore()
     currentPreview = undefined
+    stalled = undefined
     window.dispatchEvent(new CustomEvent('lumablock:preview',{detail:false}))
   }
   window.addEventListener('pagehide',stopPreview)

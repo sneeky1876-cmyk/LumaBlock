@@ -54,9 +54,6 @@
   })
   channel.onmessage = ({data})=>{
     if (data === 'ready') configure()
-    if (enabled && (data==='replacement' || data==='unavailable')) {
-      window.dispatchEvent(new CustomEvent('lumablock:stream-status',{detail:data}))
-    }
     if (enabled && data === 'count' && performance.now()-lastBlock > 30000) {
       lastBlock = performance.now()
       window.dispatchEvent(new Event('lumablock:replaced'))
@@ -84,7 +81,7 @@
       breakLogin = data.breakChannel
       if (data.enabled && (previewLogin || breakLogin)) {
         const stream = streams.get(lastTrack)
-        if (stream && (stream.login===previewLogin || stream.login===breakLogin) && stream.original) {
+        if (stream && !stream.previewOnly && (stream.login===previewLogin || stream.login===breakLogin) && stream.original) {
           // Start looking while Twitch is still playing its buffered segments.
           prepare(stream,stream.original)
         }
@@ -316,7 +313,10 @@
         if (login) {
           const tracks = variants(await response.clone().text(),url)
           if (streams.size>80) streams.clear()
-          for (const track of tracks) streams.set(track.url,{...track,login,master:url.href})
+          // Both players can receive the same page-wide ad signal. Never
+          // redirect a clean preview in response to the main player's label.
+          const previewOnly = tracks.every(t=>Number(t.size.split('x')[1])<=360)
+          for (const track of tracks) streams.set(track.url,{...track,login,master:url.href,previewOnly})
           return response
         }
         if (!active) return response
@@ -327,6 +327,7 @@
         const stream = streams.get(url.href)
         if (!stream) return response
         const original = await response.clone().text()
+        if (stream.previewOnly && !hasAd(original)) return response
         const previewActive = previewLogin === stream.login && Number(stream.size.split('x')[1]) > 360
         lastTrack = url.href
         stream.original = original
@@ -350,11 +351,7 @@
           ? await stream.pending.then(()=>replace(stream,original))
           : await prepare(stream,original)
         if (!active || (stream.low && !allowPreview) || streams.get(url.href)!==stream) return response
-        if (!text) {
-          bus.postMessage('unavailable')
-          return response
-        }
-        bus.postMessage('replacement')
+        if (!text) return response
         if (!stream.counted) bus.postMessage('count')
         stream.counted = true
         const headers = new Headers(response.headers)

@@ -42,7 +42,7 @@ try {
       body = JSON.stringify({data:{streamPlaybackAccessToken:{signature:'sig',value:'backup'}}})
     } else if (url.hostname==='usher.ttvnw.net') {
       const backup = url.searchParams.has('sig')
-      const size = backup && ['low','bridge'].includes(mode) ? '640x360':'1920x1080'
+      const size = url.searchParams.has('preview') || (backup && ['low','bridge'].includes(mode)) ? '640x360':'1920x1080'
       const codecs = backup && mode==='audio' ? 'avc1,mp4a.40.5':'avc1,mp4a.40.2'
       body = ['#EXTM3U','#EXT-X-STREAM-INF:BANDWIDTH=6000000,RESOLUTION='+size+',CODECS="'+codecs+'",FRAME-RATE=60',
         media+(backup?'backup':'native')+'.m3u8'].join('\n')
@@ -157,6 +157,29 @@ try {
   }),'settings')
   assert.equal(await page.locator('.video-ref').evaluate(el=>getComputedStyle(el).isolation),'isolate')
   assert.equal(await page.locator('.video-ref video').evaluate(v=>v.muted),true)
+  await read(master+'?preview=1')
+  await page.evaluate(()=>window.dispatchEvent(new CustomEvent('lumablock:break',{detail:true})))
+  await page.waitForTimeout(100)
+  const beforePreview = requests
+  assert.match(await poll(),/native.ts/)
+  assert.equal(requests,beforePreview)
+  await page.evaluate(()=>window.dispatchEvent(new CustomEvent('lumablock:break',{detail:false})))
+  await read(master)
+  assert.match(await poll(),/live.ts/)
+  // A playlist response does not prove that the buffered commercial ended.
+  await page.evaluate(()=>{window.firstMirror=document.querySelector('.video-ref canvas')})
+  for (const detail of ['replacement','unavailable','replacement']) {
+    await page.evaluate(detail=>window.dispatchEvent(new CustomEvent('lumablock:stream-status',{detail})),detail)
+    await page.waitForTimeout(180)
+    assert.ok(await page.evaluate(()=>firstMirror.isConnected && document.querySelector('.video-ref video').muted &&
+      firstMirror.getContext('2d').getImageData(5,5,1,1).data[1]===255),'preview should stay pinned over buffered ads')
+  }
+  await page.locator('.pbyp-player-instance video').evaluate(v=>v.pause())
+  await page.waitForTimeout(350)
+  assert.ok(await page.evaluate(()=>firstMirror.isConnected))
+  await page.locator('.pbyp-player-instance video').evaluate(v=>v.play())
+  await page.waitForTimeout(300)
+  assert.ok(await page.evaluate(()=>firstMirror.isConnected))
   await page.locator('.pbyp-player-instance').evaluate(el=>el.remove())
   await page.waitForSelector('.video-ref canvas',{state:'detached',timeout:2000})
   assert.equal(await page.locator('.video-ref video').evaluate(v=>v.muted),false)
