@@ -76,6 +76,29 @@
   }
   const previewSelector = '.pbyp-player-instance video,video.pbyp-player-instance,.picture-by-picture-player video'
   let previewTimer, currentPreview, mirror, usePreview, stalled
+  let recovery
+  function mainVideo(small) {
+    return Array.from(document.querySelectorAll('.video-ref video,.video-player__container video,.video-player video'))
+      .filter(video=>video!==small && !video.matches(previewSelector) && !video.paused &&
+        video.getBoundingClientRect().width>small.getBoundingClientRect().width)
+      .sort((a,b)=>b.clientWidth-a.clientWidth)[0]
+  }
+  window.addEventListener('lumablock:hd',event=>{
+    if (!enabled || !usePreview || !currentPreview || event.detail!==true) {
+      recovery = undefined
+      return
+    }
+    const main = mainVideo(currentPreview)
+    if (!main) return
+    const now = performance.now()
+    if (recovery?.main!==main || now-recovery.last>6500) {
+      const buffer = main.buffered
+      const end = buffer.length ? buffer.end(buffer.length-1) : main.currentTime
+      recovery = {main,after:Math.max(end,main.currentTime+1)+0.25,count:0}
+    }
+    recovery.last = now
+    recovery.count++
+  })
   // Keep the mirror inside a video-only stacking context. Twitch positions
   // its buttons and menus in a sibling of the video container.
   const layers = new CSSStyleSheet()
@@ -150,21 +173,23 @@
     if (!next && mirror && mirror.main.isConnected && !mirror.main.paused && now-mirror.updated<1000) return
     if (next!==currentPreview) {
       restore()
+      recovery = undefined
       currentPreview = next
       window.dispatchEvent(new CustomEvent('lumablock:preview',{detail:!!next}))
     }
     if (!next || !usePreview) return
-    const main = Array.from(document.querySelectorAll('.video-ref video,.video-player__container video,.video-player video'))
-      .filter(video=>video!==next && !video.matches(previewSelector) && !video.paused &&
-        video.getBoundingClientRect().width>next.getBoundingClientRect().width)
-      .sort((a,b)=>b.clientWidth-a.clientWidth)[0]
+    const main = mainVideo(next)
+    if (main && recovery?.main===main && recovery.count>=2 && now-recovery.last<6500 &&
+        main.readyState>=2 && main.videoHeight>=720 && main.currentTime>recovery.after) {
+      restore()
+      return
+    }
     if (mirror && (mirror.main!==main || !mirror.canvas.isConnected)) restore()
     if (!main || mirror || main.parentElement.contains(next)) return
     displayPreview(main,next)
   }
-  // The main player may have seconds of ads buffered after a clean playlist
-  // arrives. Keep the same live source until Twitch removes its preview.
   function stopPreview() {
+    recovery = undefined
     document.removeEventListener('playing',checkPreview,true)
     document.removeEventListener('loadeddata',checkPreview,true)
     clearInterval(previewTimer)

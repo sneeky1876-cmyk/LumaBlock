@@ -35,19 +35,31 @@ try {
       }
       requests++
       const {type,platform} = route.request().postDataJSON().variables
+      if (mode==='late' && type!=='autoplay') {
+        if (platform!=='ps4') return route.fulfill({status:503,headers})
+        await new Promise(resolve=>setTimeout(resolve,650))
+      }
       if (mode==='bridge' && !(type==='autoplay' && platform==='android')) return route.fulfill({status:503,headers})
       if (mode==='platform' && platform!=='ps4') return route.fulfill({status:503,headers})
       if (mode==='fallback' && type!=='mobile_web') return route.fulfill({status:503,headers})
       if (mode==='error') return route.fulfill({status:503,headers})
-      body = JSON.stringify({data:{streamPlaybackAccessToken:{signature:'sig',value:'backup'}}})
+      body = JSON.stringify({data:{streamPlaybackAccessToken:{signature:'sig',value:mode==='late' && type==='autoplay'?'small':'backup'}}})
     } else if (url.hostname==='usher.ttvnw.net') {
       const backup = url.searchParams.has('sig')
-      const size = url.searchParams.has('preview') || (backup && ['low','bridge'].includes(mode)) ? '640x360':'1920x1080'
+      const small = url.searchParams.get('token')==='small'
+      const size = small || url.searchParams.has('preview') || (backup && ['low','bridge'].includes(mode)) ? '640x360':
+        backup && mode==='hdOnly'?'1280x720':'1920x1080'
       const codecs = backup && mode==='audio' ? 'avc1,mp4a.40.5':'avc1,mp4a.40.2'
       body = ['#EXTM3U','#EXT-X-STREAM-INF:BANDWIDTH=6000000,RESOLUTION='+size+',CODECS="'+codecs+'",FRAME-RATE=60',
-        media+(backup?'backup':'native')+'.m3u8'].join('\n')
+        media+(small?'backup-small':backup?'backup':'native')+'.m3u8'].join('\n')
     } else if (url.hostname==='test.playlist.ttvnw.net') {
       const backup = url.pathname.includes('backup')
+      if (mode==='late' && backup) {
+        const segment = url.pathname.includes('small')?'360':'1080'
+        body = ['#EXTM3U','#EXT-X-MEDIA-SEQUENCE:78','#EXT-X-PROGRAM-DATE-TIME:2026-01-01T10:00:00Z',
+          '#EXTINF:2,live',segment+'-a.ts','#EXTINF:2,live',segment+'-b.ts'].join('\n')
+        return route.fulfill({headers,body})
+      }
       if (backup && mode==='tail') {
         body = ['#EXTM3U','#EXT-X-MEDIA-SEQUENCE:78',ad,'#EXTINF:2,ad','ad.ts',
           '#EXT-X-DISCONTINUITY',...[0,2,4].map(t=>'#EXT-X-PROGRAM-DATE-TIME:2026-01-01T10:00:0'+t+'Z\n#EXTINF:2,live\nlive'+t+'.ts')].join('\n')
@@ -117,7 +129,7 @@ try {
   await page.waitForTimeout(100)
   await poll()
   assert.match(await poll(),/native.ts/)
-  for (mode of ['low','audio','ads','error']) {
+  for (mode of ['low','hdOnly','audio','ads','error']) {
     await read(master)
     assert.match(await poll(),/native.ts/,mode)
   }
@@ -127,6 +139,16 @@ try {
   await ui.waitForFunction(async()=> (await chrome.runtime.sendMessage({type:'state'})).stats.total.ads===1,undefined,{timeout:3000})
   await ui.click('[href="#protection"]')
   await ui.click('[data-toggle=twitchPreview]')
+  await page.bringToFront()
+  await page.waitForTimeout(100)
+  mode='hdOnly'
+  await read(master)
+  assert.match(await poll(),/live.ts/)
+  // Drop cached preview URLs before isolating the Android-only case.
+  await ui.click('[data-toggle=twitchPreview]')
+  await ui.waitForFunction(async()=>!(await chrome.storage.local.get('settings')).settings.twitchPreview)
+  await ui.click('[data-toggle=twitchPreview]')
+  await ui.waitForFunction(async()=>(await chrome.storage.local.get('settings')).settings.twitchPreview)
   await page.bringToFront()
   await page.waitForTimeout(100)
   mode='bridge'
@@ -143,6 +165,7 @@ try {
     document.querySelector('.video-player').style.cssText='position:relative;width:640px;height:340px'
     for (const video of document.querySelectorAll('video')) {
       const canvas = document.createElement('canvas')
+      if (!video.muted) { canvas.width=1280; canvas.height=720 }
       const paint = canvas.getContext('2d')
       paint.fillStyle = video.muted?'lime':'red'
       setInterval(()=>paint.fillRect(0,0,300,150),50)
@@ -180,6 +203,26 @@ try {
   await page.locator('.pbyp-player-instance video').evaluate(v=>v.play())
   await page.waitForTimeout(300)
   assert.ok(await page.evaluate(()=>firstMirror.isConnected))
+  mode='late'
+  await read(master+'?preview=1')
+  // Use a new worker so the earlier test's 45-second preview cache is empty.
+  await page.evaluate(()=>{
+    player.terminate()
+    const code = "importScripts('https://assets.twitch.tv/assets/amazon-ivs-wasmworker.min-test.js')"
+    window.player = new Worker(URL.createObjectURL(new Blob([code])))
+  })
+  await page.waitForTimeout(150)
+  await read(master)
+  assert.match(await poll(),/360-a/)
+  await page.waitForTimeout(600)
+  assert.match(await poll(),/1080-a/)
+  await read(media+'1080-a.ts')
+  await page.waitForTimeout(1450)
+  assert.ok(await page.evaluate(()=>firstMirror.isConnected),'one fetched segment cannot prove stable HD')
+  await read(media+'1080-b.ts')
+  await page.waitForSelector('.video-ref canvas',{state:'detached',timeout:2000})
+  assert.equal(await page.locator('.video-ref video').evaluate(v=>v.muted),false)
+  assert.equal(await page.locator('.pbyp-player-instance video').evaluate(v=>v.muted),true)
   await page.locator('.pbyp-player-instance').evaluate(el=>el.remove())
   await page.waitForSelector('.video-ref canvas',{state:'detached',timeout:2000})
   assert.equal(await page.locator('.video-ref video').evaluate(v=>v.muted),false)

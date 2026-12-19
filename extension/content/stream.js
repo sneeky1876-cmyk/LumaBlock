@@ -54,6 +54,10 @@
   })
   channel.onmessage = ({data})=>{
     if (data === 'ready') configure()
+    if (enabled && allowPreview && data?.login===location.pathname.split('/')[1].toLowerCase() &&
+        typeof data.hd==='boolean') {
+      window.dispatchEvent(new CustomEvent('lumablock:hd',{detail:data.hd}))
+    }
     if (enabled && data === 'count' && performance.now()-lastBlock > 30000) {
       lastBlock = performance.now()
       window.dispatchEvent(new Event('lumablock:replaced'))
@@ -68,14 +72,36 @@
     let previewLogin = '', breakLogin = ''
     let active = false, lastTrack, allowPreview = false
     const bridges = new Map()
+    let delivery
+    function resetDelivery() {
+      if (delivery) bus.postMessage({login:delivery.login,hd:false})
+      delivery = undefined
+    }
+    // Track media the player actually asks for, not speculative playlist probes.
+    function trackDelivery(stream,text) {
+      if (stream.low || !allowPreview || Number(stream.size.split('x')[1])<720) return resetDelivery()
+      if (delivery?.login!==stream.login) {
+        resetDelivery()
+        delivery = {login:stream.login,seen:new Set()}
+      }
+      delivery.urls = new Set(Array.from(text.matchAll(/^(?:#EXT-X-TWITCH-PREFETCH:)?(https?:\/\/[^\r\n]+)/gm),m=>m[1]))
+    }
     bus.onmessage = ({data})=>{
-      if (active && allowPreview && data?.warm) {
+      if (active && data?.warm) {
         const stream = streams.get(lastTrack)
-        if (stream?.login===data.warm) bridge(stream)
+        if (stream?.login===data.warm && !stream.previewOnly && !(stream.warm?.expires>Date.now())) {
+          // Request only variant URLs in advance. Fetch fresh media at the break.
+          const signal = AbortSignal.timeout(1800)
+          const profiles = new Set([preferred.get(stream.login) || 'site','popout','mobile_web'])
+          stream.warm = {expires:Date.now()+20000,urls:new Map([...profiles].map(type=>
+            [type,alternate(stream,type,signal).catch(()=>null)]))}
+          if (allowPreview) bridge(stream)
+        }
         return
       }
       if (typeof data?.enabled !== 'boolean') return
       allowPreview = data.allowPreview===true
+      if (!allowPreview || !data.enabled) resetDelivery()
       if (!allowPreview || !data.enabled) bridges.clear()
       previewLogin = data.previewChannel
       breakLogin = data.breakChannel
@@ -90,6 +116,7 @@
       if (!active) {
         for (const stream of streams.values()) {
           stream.backup = stream.original = null
+          stream.warm = stream.upgrade = null
           stream.counted = false
         }
         lastTrack = undefined
@@ -146,14 +173,15 @@
       const choices = variants(await res.text(),master)
       const exact = choices.find(v=>v.size===stream.size && v.codecs===stream.codecs &&
         v.fps===stream.fps && v.rate>=stream.rate)
-      if (exact) return exact.url
-      if (flexible) {
+      if (exact) return {url:exact.url,reduced:false}
+      if (flexible || allowPreview) {
         const [codec,audio] = stream.codecs.split(',')
         const compatible = choices.filter(v=>v.codecs.split(',')[1]===audio &&
           v.codecs.split(',')[0].split('.')[0]===codec.split('.')[0] &&
           Number(v.size.split('x')[1])<=Number(stream.size.split('x')[1]))
         const best = compatible.sort((a,b)=>b.rate-a.rate)[0]
-        if (best) return best.url
+        if (best && (flexible || (Number(best.size.split('x')[1])>=720 &&
+            best.fps===stream.fps && best.size!==stream.size))) return {url:best.url,reduced:true}
       }
       throw Error('No matching variant')
     }
@@ -230,7 +258,7 @@
       const entry = bridge(stream)
       try {
         return await Promise.any(entry.options.map(async option=>{
-          const url = await option
+          const url = (await option)?.url
           if (!url || !allowPreview || !active) throw Error()
           return {url,text:await clean(stream,url,original,signal)}
         }))
@@ -251,15 +279,37 @@
       if (Date.now()<stream.retry) return
       const controller = new AbortController()
       const timer = setTimeout(()=>controller.abort(),1900)
+      let background = false
       try {
-        if (stream.low && !allowPreview) stream.backup = null
+        // A slower full-quality candidate can finish after we returned 360p.
+        // Always validate a fresh playlist before promoting it.
+        if (stream.upgrade?.reduced && !allowPreview) stream.upgrade = null
+        if (stream.upgrade) {
+          const candidate = stream.upgrade
+          stream.upgrade = null
+          try {
+            const text = await clean(stream,candidate.url,original,controller.signal)
+            stream.backup = candidate.url
+            stream.reduced = candidate.reduced
+            stream.low = false
+            preferred.set(stream.login,candidate.type)
+            return text
+          } catch { /* Continue with the working source. */ }
+        }
+        if ((stream.low || stream.reduced) && !allowPreview) stream.backup = null
         if (stream.backup && (!stream.low || Date.now()<stream.nextHD)) {
           try { return await clean(stream,stream.backup,original,controller.signal) }
           catch { stream.backup = null }
         }
+        const warm = stream.warm
+        stream.warm = null
         const probe = async type=>{
-          const url = await alternate(stream,type,controller.signal)
-          return {type,url,text:await clean(stream,url,original,controller.signal)}
+          const cached = warm?.expires>Date.now() && await warm.urls.get(type)
+          const {url,reduced} = cached || await alternate(stream,type,controller.signal)
+          if (reduced && !allowPreview) throw Error()
+          const text = await clean(stream,url,original,controller.signal)
+          if (reduced) await new Promise(resolve=>setTimeout(resolve,150))
+          return {type,url,reduced,text}
         }
         // Race small groups so a slow web response cannot consume the entire deadline.
         const candidates = new Set([preferred.get(stream.login), 'site:ps4', 'popout',
@@ -291,7 +341,14 @@
         }
         const winner = await Promise.any(choices)
         stream.low = !winner.type
-        if (stream.low) stream.nextHD = Date.now()+8000
+        stream.reduced = !!winner.reduced
+        if (stream.low) {
+          stream.nextHD = Date.now()+8000
+          background = true
+          hd.then(candidate=>{
+            if (active && stream.low && stream.backup===winner.url) stream.upgrade = candidate
+          },()=>{}).finally(()=>{ clearTimeout(timer); controller.abort() })
+        }
         else preferred.set(stream.login,winner.type)
         stream.backup = winner.url
         return winner.text
@@ -299,13 +356,26 @@
         stream.retry = Date.now() + 2200
         stream.backup = null
       } finally {
-        clearTimeout(timer)
-        controller.abort()
+        if (!background) {
+          clearTimeout(timer)
+          controller.abort()
+        }
       }
     }
 
     self.fetch = async function(input,options) {
       const response = await nativeFetch(input,options)
+      if (active && delivery) {
+        const url = typeof input==='string' ? input : input.url || input.href
+        if (delivery.urls.has(url) && !delivery.seen.has(url)) {
+          if (!response.ok) resetDelivery()
+          else {
+            delivery.seen.add(url)
+            if (delivery.seen.size>32) delivery.seen.delete(delivery.seen.values().next().value)
+            bus.postMessage({login:delivery.login,hd:true})
+          }
+        }
+      }
       if (!response.ok || !response.url.includes('.m3u8')) return response
       try {
         const url = new URL(response.url)
@@ -337,10 +407,12 @@
             stream.confirming = true
             try {
               const held = await clean(stream,stream.backup,original,AbortSignal.timeout(650))
-              if (active && (!stream.low || allowPreview)) return new Response(held,{headers:{'Content-Type':'application/vnd.apple.mpegurl'}})
+              if (active && (!(stream.low || stream.reduced) || allowPreview)) return new Response(held,{headers:{'Content-Type':'application/vnd.apple.mpegurl'}})
             } catch { /* The original is already playable. */ }
           }
           stream.backup = null
+          stream.upgrade = null
+          resetDelivery()
           stream.retry = 0
           stream.counted = false
           stream.low = false
@@ -350,8 +422,12 @@
         const text = stream.pending
           ? await stream.pending.then(()=>replace(stream,original))
           : await prepare(stream,original)
-        if (!active || (stream.low && !allowPreview) || streams.get(url.href)!==stream) return response
-        if (!text) return response
+        if (!active || ((stream.low || stream.reduced) && !allowPreview) || streams.get(url.href)!==stream) return response
+        if (!text) {
+          resetDelivery()
+          return response
+        }
+        trackDelivery(stream,text)
         if (!stream.counted) bus.postMessage('count')
         stream.counted = true
         const headers = new Headers(response.headers)
