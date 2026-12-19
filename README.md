@@ -1,0 +1,63 @@
+# LumaBlock
+
+A local-first Manifest V3 ad and tracker blocker for desktop Chromium 145+. This first release targets **Load unpacked**. It ships usable filters and works offline from the first installation. There are no runtime dependencies, accounts, remote scripts or telemetry.
+
+## Install
+
+1. Download the private release ZIP and extract it to a permanent folder. Alternatively clone this repository and use the `extension` directory directly.
+2. Open `chrome://extensions` in Chrome or `edge://extensions` in Edge. Enable **Developer mode** and click **Load unpacked**.
+3. Select the directory containing **manifest.json**. Keep it in place. Pin LumaBlock using the extensions menu and reload existing websites.
+4. Open a normal HTTP or HTTPS site. Click the shield to see that tab's count and the last seven days of blocking. Click the gear for settings.
+
+Chrome 145 introduced [top-frame domain exclusions](https://developer.chrome.com/docs/extensions/reference/api/declarativeNetRequest#type-RuleCondition). Older browsers and Firefox are unsupported. Browser-internal pages and other restricted pages may have no site control. Chromium is the tested engine. Other Chromium variants may have different policies.
+
+## Controls
+
+- **Global protection** pauses all categories and custom blocks. An OFF badge indicates a global pause. Filter downloads have their own switch.
+- **Site switch** exempts the displayed hostname and all subdomains. A parent exception may need removal before a child can be protected. Reload after changing rules to restore or remove previously loaded content.
+- **Protection** controls ads, trackers, unsolicited pop-ups and ad-space hiding. Hiding also requires ads to be enabled. Check list counts and update errors here. Manual updates work with automatic updates disabled.
+- **Site rules** accepts one hostname at a time, up to 2,000 entries per list. Allowlisting `news.example.org` exempts pages visited there. Blocking `ads.example.org` blocks requests to it and its subdomains on protected pages. Direct top-level visits remain available. Wildcards, paths, IPv6 literals and Adblock Plus expressions are unsupported.
+- **Preferences** follows your system or forces light or dark mode. Clearing local statistics preserves preferences and rules. Hover or focus a day to inspect its breakdown.
+
+## Privacy and permissions
+
+Only filter downloads contact an external service. Two direct HTTPS requests go to easylist.to every four days when enabled, or on demand. The publisher can see the connection IP address. Downloads omit credentials and referrers. No page content, browsing history, tab URLs or personal rules are submitted. The browser stores filter data, settings, user-entered domains and aggregate counts locally. Per-tab counters use session storage and span navigations in that tab.
+
+| Capability | Purpose |
+| --- | --- |
+| declarativeNetRequest | Browser-native subresource blocking |
+| declarativeNetRequestFeedback | Match events for unpacked statistics |
+| storage | Settings, filter snapshot and counters |
+| alarms | Six-hour checks for due refreshes |
+| https://easylist.to/* | Fetch the two subscriptions |
+| HTTP and HTTPS content scripts | Hostname for the toolbar, page cosmetics and popup control |
+
+## Development
+
+Use Node.js 24 and npm. The build is a local copy with the license included. Only browser testing and regenerating PNG icons require Playwright. From the project root run
+
+```sh
+npm ci
+npm run build
+npm test
+npx playwright install chromium --no-shell
+npm run e2e
+```
+
+Load `dist/LumaBlock` after building. Rebuild after edits, reload the extension in the extensions manager and refresh test pages. To work directly on source load `extension` instead. For Windows packaging run `Compress-Archive -Path dist/LumaBlock/* -DestinationPath dist/LumaBlock.zip -Force` before loading the build in a browser.
+
+Tests use an isolated temporary Chromium profile and a loopback HTTP fixture with browser-local hostname mappings. They verify request delivery at the server, popup denial, cosmetic hiding, counts, UI controls including the real action popup, refresh failure, due alarms and restart persistence. Screenshots go to ignored `output/`. Set `$env:LIVE='1'` in PowerShell before running the browser suite to include a real subscription download. The tests never use the user's browser profile. Unit tests cover parsing, limits, hostname validation, precedence and history retention.
+
+Run `npm run refresh` to replace the bundled snapshot after review, and `node scripts/icons.mjs` to regenerate the PNG icons from the SVG. Filter updates in an installed extension change only its local cache. Code upgrades require replacing files and reloading the extension.
+
+## Boundaries and troubleshooting
+
+This version imports unconditional domain rules from EasyList and EasyPrivacy. It adds a small third-party-only supplement in core.js. Unsupported exceptions may cause breakage. First-party ads, sponsored segments, activated popunders and ads embedded inside media may remain. No dedicated Twitch or YouTube support is claimed. If a page breaks, pause for that site and reload. If updating fails, the last accepted rules remain available. Check the Protection panel and retry later.
+
+Statistics count matched requests and popup interventions. A single visible ad can make multiple requests. Cosmetic hiding adds no counts. [Chrome limits the debug match event to unpacked extensions](https://developer.chrome.com/docs/extensions/reference/api/declarativeNetRequest#event-onRuleMatchedDebug). A store build needs a different counter before release.
+
+## Further reading
+
+[Architecture](docs/architecture.md) · [Filter maintenance](docs/filters.md) · [Page protection](docs/content.md) · [Roadmap](docs/roadmap.md)
+
+LumaBlock is distributed under [GNU GPL version 3](LICENSE). EasyList and EasyPrivacy are used under GPL version 3 or later. See [filter attribution](extension/data/NOTICE.md) for authorship and modifications. Playwright is a development dependency licensed under Apache 2.0 and is excluded from the extension.
