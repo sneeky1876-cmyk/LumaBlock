@@ -1,3 +1,4 @@
+import './audio-worker.js'
 import {defaults,applyPatch,compile,exception,categories,merge,zero,dateKey,emptyStats} from './core.js'
 import {bundled,download} from './filters.js'
 
@@ -157,7 +158,7 @@ async function handle({type,patch,tabId}) {
   if (type==='set') await serialize(async()=>{
     const {settings} = await local.get('settings')
     const next = applyPatch(settings,patch)
-    if (Object.keys(patch).some(k=>['enabled','ads','trackers','extended','twitch','popups','trustedSites','scams','blocked','allowlist'].includes(k)))
+    if (Object.keys(patch).some(k=>['enabled','ads','audio','trackers','extended','twitch','popups','trustedSites','scams','blocked','allowlist'].includes(k)))
       await commit(next,await currentLists())
     else await local.set({settings:next})
   })

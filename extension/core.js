@@ -1,5 +1,6 @@
+import {audioRules} from './audio-rules.js'
 export const defaults = {
-  enabled:true, extended:true, twitch:true, twitchPreview:false, ads:true, trackers:true, popups:true, cosmetic:true,
+  audio:true, enabled:true, extended:true, twitch:true, twitchPreview:false, ads:true, trackers:true, popups:true, cosmetic:true,
   youtube:true, interstitials:true, strictPopups:true, scams:true, trustedSites:[],
   autoUpdate:true, theme:'system', allowlist:[], blocked:[]
 }
@@ -45,6 +46,7 @@ const trackingPaths = [
 ]
 
 export const categories = {1:'ads',2:'trackers',3:'custom',5:'trackers',6:'ads',7:'extended',8:'ads',9:'scams',10:'popups'}
+audioRules.forEach((_,index)=>{ categories[400+index]='ads' })
 trackingPaths.forEach((_,index)=>{ categories[100+index]='trackers' })
 
 export function compile(s, lists) {
@@ -63,6 +65,7 @@ export function compile(s, lists) {
     if (thirdParty) condition.domainType = 'thirdParty'
     add(id,condition)
   }
+  if (s.audio && s.ads) audioRules.forEach((condition,index)=>add(400+index,{...condition}))
   if (s.ads) {
     block(1, lists.ads)
     block(6, [...(lists.adsThird || []),'doubleclick.net','googlesyndication.com','ads.yahoo.com',

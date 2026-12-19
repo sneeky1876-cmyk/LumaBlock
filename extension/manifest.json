@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "LumaBlock",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "minimum_chrome_version": "145",
   "description": "Block ads, trackers and intrusive pop-ups with local controls and private statistics.",
   "icons": {
@@ -30,6 +30,7 @@
     "https://*/*"
   ],
   "content_scripts": [
+    {"matches":["https://open.spotify.com/*","https://soundcloud.com/*"],"js":["content/audio.js"],"run_at":"document_start"},
     {
       "matches": [
         "http://*/*",
