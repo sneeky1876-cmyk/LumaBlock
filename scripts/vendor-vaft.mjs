@@ -50,4 +50,6 @@ patch('updateAdblockBanner(e.data);',`if (e.data.lumaReplaced && performance.now
                             window.dispatchEvent(new Event('lumablock:replaced'));
                         }
                         updateAdblockBanner(e.data);`)
+// The extension switch owns banner visibility, including on already open tabs.
+patch(/        const lsHideAdOverlay = [\s\S]*?\n        }\n/,'')
 writeFileSync('extension/content/vaft.js',src.replace(/[ \t]+$/gm,''))

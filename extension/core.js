@@ -1,6 +1,7 @@
 import {audioRules} from './audio-rules.js'
 export const defaults = {
-  audio:true, enabled:true, extended:true, twitch:true, twitchPreview:false, ads:true, trackers:true, popups:true, cosmetic:true,
+  audio:true, enabled:true, extended:true, twitch:true, twitchPreview:false, twitchBanner:false,
+  ads:true, trackers:true, popups:true, cosmetic:true,
   youtube:true, interstitials:true, strictPopups:true, scams:true, trustedSites:[],
   autoUpdate:true, theme:'system', allowlist:[], blocked:[]
 }

@@ -1,5 +1,7 @@
 (() => {
   const host = location.hostname
+  const hideBanner = new CSSStyleSheet()
+  hideBanner.replaceSync('.tas-adblock-overlay { display:none !important }')
   const styles = new CSSStyleSheet()
   styles.replaceSync(`
     [data-luma-twitch-overlay], [data-a-target="video-ad-label"],
@@ -78,8 +80,13 @@
     const allowed = settings.allowlist?.some(d=>host===d || host.endsWith('.'+d))
     enabled = !allowed && settings.enabled!==false && settings.ads!==false && settings.twitch!==false
     fallback = settings.twitchPreview === true
-    start()
+    // Keep VAFT's playback bookkeeping active even when the notice is hidden.
     const sheets = document.adoptedStyleSheets
+    const bannerIndex = sheets.indexOf(hideBanner)
+    const show = enabled && settings.twitchBanner === true
+    if (!show && bannerIndex<0) sheets.push(hideBanner)
+    if (show && bannerIndex>=0) sheets.splice(bannerIndex,1)
+    start()
     const index = sheets.indexOf(styles)
     const hide = enabled && settings.cosmetic!==false
     overlays(hide)

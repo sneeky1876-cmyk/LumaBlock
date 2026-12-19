@@ -5048,12 +5048,6 @@ window.addEventListener('lumablock:start-vaft', function(event) {
             DisablePostBreakWedge = true;
             console.log('[AD DEBUG] Post-break video-wedge recovery DISABLED via localStorage — audio-alive/video-frozen after a break will not be auto-recovered');
         }
-        const lsHideAdOverlay = localStorage.getItem('twitchAdSolutions_hideAdOverlay');
-        if (lsHideAdOverlay === 'true') {
-            const style = document.createElement('style');
-            style.textContent = '.tas-adblock-overlay { display: none !important; }';
-            (document.head || document.documentElement).appendChild(style);
-        }
     } catch {}
     console.log('[AD DEBUG] Config: ReloadPlayerAfterAd = ' + ReloadPlayerAfterAd + ', ForceAccessTokenPlayerType = ' + ForceAccessTokenPlayerType + ', PinBackupPlayerType = ' + PinBackupPlayerType);
     // Prefer original quality and honor the extension setting.

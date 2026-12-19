@@ -4,6 +4,8 @@ LumaBlock 0.8.0 bundles [TwitchAdSolutions VAFT 68.23.1](https://github.com/Hell
 
 ## Controls and audio
 
+**Show Twitch blocking banner** is off by default. Change it in Settings → Protection to show or hide VAFT’s status notice immediately without changing playback or the badge.
+
 Enable Protection, Ads and Twitch, then refresh the Twitch tab. Global pause, site exceptions, the Twitch switch and quality settings require a page refresh to replace an already running playback worker. These controls cover top-level Twitch pages listed in the manifest. Cosmetic filtering separately controls display ads and localized labels.
 
 VAFT detects ad markers in Twitch playlists, checks alternative playback types, filters ad segments and manages recovery in Twitch's own media player. Video and audio use the same playback pipeline. LumaBlock no longer enlarges the chat preview or transfers sound between two video elements. It tries source profiles first. **Allow lower quality during Twitch ads** reuses the former preview preference and permits VAFT's 360p fallback. It does not lock Twitch's adaptive quality.
