@@ -147,6 +147,9 @@ button.switch[aria-checked=true] { background:#008c73 }
 .ads { --color:#10b999 }
 .trackers { --color:#8375ef }
 .popups { --color:#efa53c }
+.extended { --color:#3f9ce9 }
+summary { cursor:pointer; font-weight:600; color:var(--accent) }
+#sources .row { padding:8px 0; border-bottom:1px solid var(--line) }
 .custom { --color:#ec7081 }
 i,#legend div::before { background:var(--color) }
 #legend { display:grid; grid-template-columns:1fr 1fr; gap:10px 10%; margin-top:18px }
@@ -164,7 +167,7 @@ header { margin-bottom:12px }
 .popup .rings { width:95px; right:10% }
 .popup h2 { font-size:15px }
 .popup .muted,footer { font-size:12px }
-.popup #chart button span:first-child { height:64px }
+.popup #chart button span:first-child { height:50px }
 .popup #chart button { font-size:11px }
 .popup #sum { font-size:28px }
 .popup .summary { margin:6px 0 10px }
@@ -245,4 +248,3 @@ li:last-child { padding-bottom:0 }
 
 .popup #toast { bottom:52px }
 .tile { border-radius:10px }
-

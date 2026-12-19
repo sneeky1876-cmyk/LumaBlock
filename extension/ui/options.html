@@ -47,13 +47,16 @@
 <div class="row setting"><div><h3>Trackers</h3><span class="muted">Stop requests to known analytics and tracking domains.</span></div><button class="switch" role="switch" aria-label="Trackers" data-toggle="trackers" disabled></button></div>
 <div class="row setting"><div><h3>Pop-ups</h3><span class="muted">Limit unwanted windows opened by websites.</span></div><button class="switch" role="switch" aria-label="Pop-ups" data-toggle="popups" disabled></button></div>
 <div class="row setting"><div><h3>Hide ad spaces</h3><span class="muted">Hide common ad containers on protected pages.</span></div><button class="switch" role="switch" aria-label="Hide ad spaces" data-toggle="cosmetic" disabled></button></div>
+      <div class="row setting"><div><h3>Extended protection</h3><span class="muted">Add HaGeZi PRO and oisd big when both ads and trackers are enabled.</span></div><button class="switch" role="switch" aria-label="Extended protection" data-toggle="extended" disabled></button></div>
+      <div class="row setting"><div><h3>Twitch protection · Beta</h3><span class="muted">With ad blocking on, hide Twitch ad slots and mute and cover detected video ads. The break still runs.</span></div><button class="switch" role="switch" aria-label="Twitch protection" data-toggle="twitch" disabled></button></div>
     </section>
     <section class="card">
       <div class="row"><h2>Filter lists</h2><button class="secondary" id="update" data-icon="refresh">Update now</button></div>
       <p id="filters"></p>
+      <details><summary>Subscription details</summary><div id="sources"></div><p class="muted">Source totals include overlapping entries and third-party rules.</p></details>
       <p id="updated"></p>
       <p id="error" hidden></p>
-      <div class="row setting"><div><h3>Automatic updates</h3><span class="muted">Refresh EasyList and EasyPrivacy every four days.</span></div><button class="switch" role="switch" aria-label="Automatic updates" data-toggle="autoUpdate" disabled></button></div>
+      <div class="row setting"><div><h3>Automatic updates</h3><span class="muted">Refresh all seven lists daily.</span></div><button class="switch" role="switch" aria-label="Automatic updates" data-toggle="autoUpdate" disabled></button></div>
     </section>
   </div>
   <div id="rules" hidden>
@@ -98,4 +101,3 @@
 <div role="status" id="toast" hidden></div>
 </body>
 </html>
-

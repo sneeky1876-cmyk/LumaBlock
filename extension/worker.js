@@ -3,7 +3,7 @@ import {bundled,download} from './filters.js'
 
 const {local,session} = chrome.storage
 const dnr = chrome.declarativeNetRequest
-const interval = 4 * 86400000
+const interval = 86400000
 const alarm = 'check-lists'
 let pending = Promise.resolve()
 function serialize(fn) {
@@ -13,20 +13,33 @@ function serialize(fn) {
 }
 
 async function install(settings, lists) {
-  await dnr.updateDynamicRules({removeRuleIds:[1,2,3,4,5,6],addRules:compile(settings,lists)})
+  await dnr.updateDynamicRules({removeRuleIds:[4,...Object.keys(categories).map(Number)],addRules:compile(settings,lists)})
+}
+
+async function encode(lists) {
+  const stream = new Blob([JSON.stringify(lists)]).stream().pipeThrough(new CompressionStream('gzip'))
+  const bytes = new Uint8Array(await new Response(stream).arrayBuffer())
+  return bytes.toBase64()
+}
+
+async function currentLists() {
+  const {snapshot} = await local.get('snapshot')
+  if (!snapshot) return bundled()
+  const stream = new Blob([Uint8Array.fromBase64(snapshot)]).stream().pipeThrough(new DecompressionStream('gzip'))
+  return new Response(stream).json()
 }
 
 async function commit(settings, lists, replace=false) {
   const changes = {settings}
-  if (replace) Object.assign(changes,{lists,filters:{
+  if (replace) Object.assign(changes,{snapshot:await encode(lists),filters:{counts:lists.counts,extended:lists.extended.length,
     updated:lists.updated,ads:lists.ads.length,trackers:lists.trackers.length,error:''
   }})
   await install(settings,lists)
   try {
     await local.set(changes)
   } catch (error) {
-    const old = await local.get(['settings','lists'])
-    if (old.lists) await install(old.settings,old.lists)
+    const {settings:previous} = await local.get('settings')
+    await install(previous || defaults,await currentLists())
     throw error
   }
   await chrome.action.setBadgeBackgroundColor({color:'#53616a'})
@@ -34,10 +47,14 @@ async function commit(settings, lists, replace=false) {
 }
 
 async function initialize() {
-  const {settings,lists} = await local.get(['settings','lists'])
+  const {settings,filters} = await local.get(['settings','filters'])
   const seed = await bundled()
-  const replace = !lists || seed.updated > lists.updated
-  await commit({...defaults,...settings},replace ? seed : lists,replace)
+  let lists = seed
+  if (filters?.counts && filters.updated >= seed.updated) {
+    try { lists = await currentLists() } catch { lists = seed }
+  }
+  await commit({...defaults,...settings},lists,lists===seed)
+  await local.remove('lists')
   if (!await chrome.alarms.get(alarm)) await chrome.alarms.create(alarm,{periodInMinutes:360})
 }
 chrome.runtime.onInstalled.addListener(()=>serialize(initialize))
@@ -112,8 +129,8 @@ async function handle({type,patch,tabId}) {
   if (type==='set') await serialize(async()=>{
     const {settings} = await local.get('settings')
     const next = applyPatch(settings,patch)
-    if (Object.keys(patch).some(k=>['enabled','ads','trackers','blocked','allowlist'].includes(k)))
-      await commit(next,(await local.get('lists')).lists)
+    if (Object.keys(patch).some(k=>['enabled','ads','trackers','extended','twitch','blocked','allowlist'].includes(k)))
+      await commit(next,await currentLists())
     else await local.set({settings:next})
   })
   else if (type==='update') await refresh()

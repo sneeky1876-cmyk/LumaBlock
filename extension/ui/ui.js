@@ -5,7 +5,7 @@ const popup = document.body.classList.contains('popup')
 const send = message => chrome.runtime.sendMessage(message)
 const format = value => value.toLocaleString()
 const short = new Intl.NumberFormat(undefined, {notation:'compact', maximumFractionDigits:1})
-const labels = {ads:'Ads', trackers:'Trackers', popups:'Pop-ups', custom:'Custom'}
+const labels = {ads:'Ads', trackers:'Trackers', popups:'Pop-ups', custom:'Custom', extended:'Extended'}
 const keys = Object.keys(labels)
 const sum = counts => keys.reduce((n,k) => n + (counts[k] || 0), 0)
 
@@ -95,6 +95,16 @@ async function refresh() {
     } else {
       $('theme').value = settings.theme
       $('filters').textContent = format(filters.ads) + ' ad domains · ' + format(filters.trackers) + ' tracker domains'
+      if (filters.counts) {
+        $('filters').textContent += ' · ' + format(filters.extended) + ' extended domains'
+        if (state?.filters.updated !== filters.updated) {
+          $('sources').replaceChildren()
+          for (const [title,count] of Object.entries(filters.counts)) {
+            const row = element('div',$('sources'),title,'row')
+            element('b',row,format(count))
+          }
+        }
+      }
       $('updated').textContent = filters.updated ? 'Last updated ' + new Date(filters.updated).toLocaleString() : 'Using bundled filters'
       $('error').hidden = !filters.error
       $('error').textContent = filters.error

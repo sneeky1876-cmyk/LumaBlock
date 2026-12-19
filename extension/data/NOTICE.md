@@ -13,3 +13,12 @@ duplicates and sorted them into the two arrays in domains.json. The file's
 epoch (UTC). These subsets are distributed under the GNU GPL v3 or later,
 without warranty. The transformation source is in extension/filters.js and
 scripts/refresh.mjs in the LumaBlock source tree.
+
+
+Additional subscriptions in version 0.2.0
+
+- AdGuard Software Ltd. [Base](https://filters.adtidy.org/extension/chromium/filters/2.txt), [Mobile Ads](https://filters.adtidy.org/extension/chromium/filters/11.txt) and [Tracking Protection](https://filters.adtidy.org/extension/chromium/filters/3.txt) filters. [GPLv3](https://github.com/AdguardTeam/AdguardFilters/blob/master/LICENSE). Base includes EasyList.
+- HaGeZi [Multi PRO](https://raw.githubusercontent.com/hagezi/dns-blocklists/main/adblock/pro.txt). [GPLv3](https://github.com/hagezi/dns-blocklists/blob/main/LICENSE).
+- Stephan van Ruth [oisd big](https://big.oisd.nl/). [GPLv3](https://github.com/sjhgvr/oisd/blob/main/LICENSE).
+
+The same extraction, normalization and deduplication apply to these subscriptions. LumaBlock also preserves third-party-only domain rules from EasyList, EasyPrivacy and the three AdGuard feeds in separate arrays. The combined snapshot is distributed under GPLv3.

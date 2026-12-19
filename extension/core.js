@@ -1,5 +1,5 @@
 export const defaults = {
-  enabled:true, ads:true, trackers:true, popups:true, cosmetic:true,
+  enabled:true, extended:true, twitch:true, ads:true, trackers:true, popups:true, cosmetic:true,
   autoUpdate:true, theme:'system', allowlist:[], blocked:[]
 }
 
@@ -35,33 +35,55 @@ export function exception(host, settings) {
   return settings.allowlist.find(d => host === d || host.endsWith('.'+d)) || ''
 }
 
-export const categories = {1:'ads',2:'trackers',3:'custom',5:'trackers',6:'ads'}
+const trackingPaths = [
+  '||facebook.com/tr^', '||connect.facebook.net/*/fbevents.js',
+  '||vk.com/rtrg', '||youtube.com/api/stats/ads',
+  '||linkedin.com/px/', '||tiktok.com/i18n/pixel/',
+  '||googletagmanager.com/gtag/js', '||google.com/pagead/',
+  '||bing.com/action/', '||reddit.com/rp.gif'
+]
+
+export const categories = {1:'ads',2:'trackers',3:'custom',5:'trackers',6:'ads',7:'extended',8:'ads'}
+trackingPaths.forEach((_,index)=>{ categories[100+index]='trackers' })
+
 export function compile(s, lists) {
   if (!s.enabled) return []
   const rules = []
-  function block(id, domains, thirdParty=false) {
-    if (!domains.length) return
-    const condition = {requestDomains:domains,excludedResourceTypes:['main_frame']}
-    if (thirdParty) condition.domainType = 'thirdParty'
+  function add(id, condition) {
+    condition.excludedResourceTypes = ['main_frame']
     if (s.allowlist.length) condition.excludedTopDomains = s.allowlist
-    const priority = {ads:1,trackers:2,custom:3}[categories[id]]
+    const priority = {extended:1,ads:2,trackers:3,custom:4}[categories[id]]
     rules.push({id,priority,action:{type:'block'},condition})
+  }
+  function block(id, domains, thirdParty=false, topDomains) {
+    if (!domains.length) return
+    const condition = {requestDomains:domains}
+    if (topDomains) condition.topDomains = topDomains
+    if (thirdParty) condition.domainType = 'thirdParty'
+    add(id,condition)
   }
   if (s.ads) {
     block(1, lists.ads)
-    block(6, ['doubleclick.net','googlesyndication.com','ads.yahoo.com',
+    block(6, [...(lists.adsThird || []),'doubleclick.net','googlesyndication.com','ads.yahoo.com',
       'adservice.google.com','ads.twitter.com'], true)
   }
   if (s.trackers) {
     block(2, lists.trackers)
-    block(5, ['google-analytics.com','analytics.google.com','hotjar.com',
-      'mouseflow.com','api.mixpanel.com','scorecardresearch.com'], true)
+    block(5, [...(lists.trackersThird || []),'google-analytics.com','analytics.google.com','hotjar.com',
+      'mouseflow.com','api.mixpanel.com','scorecardresearch.com',
+      'analytics.twitter.com','snap.licdn.com','udc.yahoo.com','s.youtube.com',
+      'eu.posthog.com','us.posthog.com','us.i.posthog.com','eu.i.posthog.com',
+      'xp.apple.com','settings-win.data.microsoft.com','amoeba.web.roku.com',
+      'a.klaviyo.com','static.klaviyo.com','appsflyer.com','adjust.com'], true)
+    trackingPaths.forEach((urlFilter,index)=>add(100+index,{urlFilter}))
   }
+  if (s.extended && s.ads && s.trackers && lists.extended) block(7, lists.extended)
+  if (s.ads && s.twitch) block(8, ['ads.twitch.tv','amazon-adsystem.com','aaxads.com'],false,['twitch.tv'])
   block(3, s.blocked)
   return rules
 }
 
-export const zero = () => ({ads:0,trackers:0,custom:0,popups:0})
+export const zero = () => ({ads:0,extended:0,trackers:0,custom:0,popups:0})
 export const emptyStats = () => ({total:zero(),days:{}})
 export function dateKey(d) {
   return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')
@@ -70,8 +92,8 @@ export function merge(stats, deltas) {
   for (const [key,counts] of Object.entries(deltas)) {
     const day = stats.days[key] ??= zero()
     for (const name in counts) {
-      day[name] += counts[name]
-      stats.total[name] += counts[name]
+      day[name] = (day[name] || 0) + counts[name]
+      stats.total[name] = (stats.total[name] || 0) + counts[name]
     }
   }
   for (const key of Object.keys(stats.days).sort().slice(0,-30)) delete stats.days[key]

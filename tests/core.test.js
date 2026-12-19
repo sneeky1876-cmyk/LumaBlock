@@ -21,7 +21,8 @@ test('network rules honor global and category switches and scope exceptions to t
   const s={...defaults,blocked:['c.test'],allowlist:['site.test']}
   assert.deepEqual(compile({...s,enabled:false},lists),[])
   const rules=compile(s,lists)
-  assert.equal(rules.length,5)
+  assert.ok(rules.some(rule=>rule.condition.urlFilter==='||facebook.com/tr^'))
+  assert.ok(rules.some(rule=>rule.condition.topDomains?.includes('twitch.tv')))
   for(const {condition} of rules) {
     assert.deepEqual(condition.excludedTopDomains,s.allowlist)
     assert.deepEqual(condition.excludedResourceTypes,['main_frame'])

@@ -8,6 +8,8 @@
   styles.replaceSync(`
     ins.adsbygoogle, [id^="div-gpt-ad-"], [id^="google_ads_iframe_"],
     [data-ad-slot][data-ad-client], [data-ad-unit-path],
+    [id^="ad_iframe_"], [data-ad-slot-id], [data-advertisement-id], .ad-placement,
+    .ad-wrapper, .ad-leaderboard, .ad-unit, .ad-zone, .adsbygoogle, .ad-container,
     #ad-banner, #ad-container, .ad-banner, .ad-slot, .advertisement {
       display: none !important;
     }
@@ -64,6 +66,7 @@
     if (!hide && index !== -1) sheets.splice(index, 1);
   }
 
+  // Page frameworks can replace adoptedStyleSheets during navigation.
   let revision = 0;
   async function refresh() {
     const current = ++revision;
@@ -77,6 +80,9 @@
   });
   window.addEventListener('pageshow', event => {
     if (event.persisted && chrome.runtime?.id) refresh();
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && chrome.runtime?.id) refresh();
   });
   refresh();
 })();
