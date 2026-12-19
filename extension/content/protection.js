@@ -1,6 +1,9 @@
 // ISOLATED world. Only the enabled flag crosses into the page.
 (() => {
   const host = location.hostname.toLowerCase().replace(/\.$/, '');
+  chrome.runtime.onMessage.addListener((message, sender, reply) => {
+    if (message.type === 'hostname') reply(host);
+  });
   const styles = new CSSStyleSheet();
   styles.replaceSync(`
     ins.adsbygoogle, [id^="div-gpt-ad-"], [id^="google_ads_iframe_"],

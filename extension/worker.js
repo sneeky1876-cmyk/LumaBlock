@@ -13,7 +13,7 @@ function serialize(fn) {
 }
 
 async function install(settings, lists) {
-  await dnr.updateDynamicRules({removeRuleIds:[1,2,3,4,5],addRules:compile(settings,lists)})
+  await dnr.updateDynamicRules({removeRuleIds:[1,2,3,4,5,6],addRules:compile(settings,lists)})
 }
 
 async function commit(settings, lists, replace=false) {
@@ -105,8 +105,7 @@ async function handle({type,patch,tabId}) {
     const {tabCounts={}} = await session.get('tabCounts')
     let host = ''
     if (Number.isInteger(tabId)) {
-      const tab = await chrome.tabs.get(tabId).catch(()=>null)
-      if (/^https?:/.test(tab?.url)) host = new URL(tab.url).hostname.replace(/\.$/,'')
+      host = await chrome.tabs.sendMessage(tabId,{type:'hostname'},{frameId:0}).catch(()=>'')
     }
     return {settings,filters,stats,host,allowedBy:exception(host,settings),tabCount:tabCounts[tabId]||0}
   }

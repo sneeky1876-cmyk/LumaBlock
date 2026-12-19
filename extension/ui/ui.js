@@ -89,8 +89,8 @@ async function refresh() {
       $('host').textContent = $('host').title = host || 'Unavailable here'
       $('site').disabled = !settings.enabled || !host
       $('site').setAttribute('aria-checked', !!host && settings.enabled && !allowedBy)
-      $('site-status').textContent = !host ? 'Open a website to use this control' :
-        !settings.enabled ? 'Global protection paused' : allowedBy ? 'Allowed by ' + allowedBy :
+      $('site-status').textContent = !host ? 'Open or reload a website to use this control' :
+        !settings.enabled ? 'Global protection paused' : allowedBy ? 'Paused on ' + allowedBy :
         format(tabCount) + ' blocked in this tab'
     } else {
       $('theme').value = settings.theme

@@ -23,8 +23,7 @@
     "storage",
     "alarms",
     "declarativeNetRequest",
-    "declarativeNetRequestFeedback",
-    "activeTab"
+    "declarativeNetRequestFeedback"
   ],
   "host_permissions": [
     "https://easylist.to/*"

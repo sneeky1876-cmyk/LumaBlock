@@ -35,24 +35,29 @@ export function exception(host, settings) {
   return settings.allowlist.find(d => host === d || host.endsWith('.'+d)) || ''
 }
 
-export const categories = {1:'ads',2:'trackers',3:'custom',5:'trackers'}
+export const categories = {1:'ads',2:'trackers',3:'custom',5:'trackers',6:'ads'}
 export function compile(s, lists) {
   if (!s.enabled) return []
   const rules = []
-  function block(id, domains) {
-    if (domains.length) rules.push({id, priority:id, action:{type:'block'},
-      condition:{requestDomains:domains,excludedResourceTypes:['main_frame']}})
+  function block(id, domains, thirdParty=false) {
+    if (!domains.length) return
+    const condition = {requestDomains:domains,excludedResourceTypes:['main_frame']}
+    if (thirdParty) condition.domainType = 'thirdParty'
+    if (s.allowlist.length) condition.excludedTopDomains = s.allowlist
+    const priority = {ads:1,trackers:2,custom:3}[categories[id]]
+    rules.push({id,priority,action:{type:'block'},condition})
   }
-  if (s.ads) block(1, lists.ads)
+  if (s.ads) {
+    block(1, lists.ads)
+    block(6, ['doubleclick.net','googlesyndication.com','ads.yahoo.com',
+      'adservice.google.com','ads.twitter.com'], true)
+  }
   if (s.trackers) {
     block(2, lists.trackers)
-    rules.push({id:5,priority:2,action:{type:'block'},condition:{
-      requestDomains:['google-analytics.com','analytics.google.com'],
-      domainType:'thirdParty',excludedResourceTypes:['main_frame']}})
+    block(5, ['google-analytics.com','analytics.google.com','hotjar.com',
+      'mouseflow.com','api.mixpanel.com','scorecardresearch.com'], true)
   }
   block(3, s.blocked)
-  if (s.allowlist.length) rules.push({id:4,priority:10,action:{type:'allow'},
-    condition:{topDomains:s.allowlist,excludedResourceTypes:['main_frame']}})
   return rules
 }
 
