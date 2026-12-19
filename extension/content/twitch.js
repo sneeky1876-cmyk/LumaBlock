@@ -180,6 +180,7 @@
     enabled = !allowed && settings.enabled!==false && settings.ads!==false && settings.twitch!==false
     window.dispatchEvent(new CustomEvent('lumablock:twitch',{detail:enabled}))
     usePreview = settings.twitchPreview === true
+    window.dispatchEvent(new CustomEvent('lumablock:quality',{detail:enabled && usePreview}))
     if (!enabled || !usePreview) restore()
     if (enabled && !previewTimer) {
       checkPreview()

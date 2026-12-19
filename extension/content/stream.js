@@ -4,6 +4,11 @@
   const name = 'luma-' + crypto.randomUUID()
   const channel = new BroadcastChannel(name)
   let enabled = false
+  let allowPreview = false
+  window.addEventListener('lumablock:quality',event=>{
+    allowPreview = event.detail===true
+    configure()
+  })
   // Request the normal live popout playback profile before the initial
   // playlist is chosen. Keep the original request intact for a retry.
   const pageFetch = window.fetch
@@ -13,6 +18,12 @@
         !init.body.includes('PlaybackAccessToken')) return pageFetch.apply(this,arguments)
     try {
       const operation = JSON.parse(init.body)
+      for (const item of Array.isArray(operation) ? operation : [operation]) {
+        const vars = item?.variables
+        if (vars?.playerType==='picture-by-picture' && vars.login) {
+          channel.postMessage({warm:vars.login.toLowerCase()})
+        }
+      }
       const vars = operation.variables
       if (operation.operationName?.startsWith('PlaybackAccessToken') && vars?.isLive &&
           !vars.isVod && vars.playerType==='site' && vars.login) {
@@ -35,7 +46,7 @@
   })
   let lastBlock = -Infinity
   function configure() {
-    channel.postMessage({enabled,previewChannel,breakChannel})
+    channel.postMessage({enabled,previewChannel,breakChannel,allowPreview})
   }
   window.addEventListener('lumablock:twitch',event=>{
     enabled = event.detail === true
@@ -58,9 +69,17 @@
     const streams = new Map()
     const preferred = new Map()
     let previewLogin = '', breakLogin = ''
-    let active = false, lastTrack
+    let active = false, lastTrack, allowPreview = false
+    const bridges = new Map()
     bus.onmessage = ({data})=>{
+      if (active && allowPreview && data?.warm) {
+        const stream = streams.get(lastTrack)
+        if (stream?.login===data.warm) bridge(stream)
+        return
+      }
       if (typeof data?.enabled !== 'boolean') return
+      allowPreview = data.allowPreview===true
+      if (!allowPreview || !data.enabled) bridges.clear()
       previewLogin = data.previewChannel
       breakLogin = data.breakChannel
       if (data.enabled && (previewLogin || breakLogin)) {
@@ -72,7 +91,10 @@
       }
       active = data.enabled === true
       if (!active) {
-        streams.clear()
+        for (const stream of streams.values()) {
+          stream.backup = stream.original = null
+          stream.counted = false
+        }
         lastTrack = undefined
       }
     }
@@ -97,12 +119,13 @@
 
     // Ordinary broadcasts also carry twitch-trigger date ranges.
     function hasAd(text) {
-      // IVS sometimes labels just the media segment, without an ad date range.
-      if (/^#EXTINF:[\d.]+,\s*(?:ad\b|advertisement|commercial|amazon|stitched)/im.test(text)) return true
-      return /#EXT-X-CUE-OUT|twitch-stitched|stitched-ad|twitch-maf-ad|X-TV-TWITCH-AD-|\/adsquared\//i.test(text)
+      // Eligibility metadata and past ad identifiers also appear on clean streams.
+      const tags = text.replace(/^#EXT-X-DATERANGE:[^\r\n]*CLASS="twitch-(?:session|stream-source)"[^\r\n]*/gm,'')
+      return /^#EXTINF:[\d.]+,\s*(?:ad\b|advertisement|commercial|amazon|stitched|dcm\b)/im.test(tags) ||
+        /SCTE35-OUT|CLASS="twitch-(?:stitched|ad-break|ad-pod|ad-midroll|maf-ad)|#EXT-X-CUE-OUT|ID="stitched-ad-|X-TV-TWITCH-AD-(?:AD-SESSION-ID|RADS-TOKEN)|\/(?:adsquared|_404|processing)\//i.test(tags)
     }
 
-    async function alternate(stream,candidate,signal) {
+    async function alternate(stream,candidate,signal,flexible=false) {
       const [type,platform='web'] = candidate.split(':')
       // Public stream only. No account headers, page cookies or proxy.
       const options = {credentials:'omit',signal,redirect:'error',referrerPolicy:'no-referrer'}
@@ -123,10 +146,19 @@
       master.searchParams.set('token',token.value)
       master.searchParams.set('p',String(Math.floor(Math.random()*10000000)))
       const res = await nativeFetch(master,options)
-      const match = variants(await res.text(),master).find(v=>v.size===stream.size &&
-        v.codecs===stream.codecs && v.fps===stream.fps && v.rate>=stream.rate)
-      if (!match) throw Error()
-      return match.url
+      const choices = variants(await res.text(),master)
+      const exact = choices.find(v=>v.size===stream.size && v.codecs===stream.codecs &&
+        v.fps===stream.fps && v.rate>=stream.rate)
+      if (exact) return exact.url
+      if (flexible) {
+        const [codec,audio] = stream.codecs.split(',')
+        const compatible = choices.filter(v=>v.codecs.split(',')[1]===audio &&
+          v.codecs.split(',')[0].split('.')[0]===codec.split('.')[0] &&
+          Number(v.size.split('x')[1])<=Number(stream.size.split('x')[1]))
+        const best = compatible.sort((a,b)=>b.rate-a.rate)[0]
+        if (best) return best.url
+      }
+      throw Error('No matching variant')
     }
 
     // Some Twitch sessions retain completed ad ranges in the rolling window.
@@ -182,6 +214,35 @@
         .replace(/^#EXT-X-TWITCH-PREFETCH:([^\r\n]+)/gm,(_,uri)=>'#EXT-X-TWITCH-PREFETCH:'+absolute(uri))
     }
 
+    // A picture-by-picture request can precede the actual ad. Resolve only
+    // the variant in advance. Fetch fresh media when the break starts.
+    function bridge(stream) {
+      const key = stream.login+'|'+stream.codecs+'|'+stream.size
+      const previous = bridges.get(key)
+      if (previous && previous.expires>Date.now()) return previous
+      if (bridges.size>8) bridges.clear()
+      const entry = {expires:Date.now()+45000}
+      const signal = AbortSignal.timeout(1800)
+      entry.options = ['autoplay:android','picture-by-picture'].map(type=>
+        alternate(stream,type,signal,true).catch(()=>null))
+      bridges.set(key,entry)
+      return entry
+    }
+
+    async function fallback(stream,original,signal) {
+      const entry = bridge(stream)
+      try {
+        return await Promise.any(entry.options.map(async option=>{
+          const url = await option
+          if (!url || !allowPreview || !active) throw Error()
+          return {url,text:await clean(stream,url,original,signal)}
+        }))
+      } catch {
+        entry.expires = 0
+        throw Error('No clean fallback')
+      }
+    }
+
     function prepare(stream,original) {
       if (!stream.pending) {
         stream.pending = replace(stream,original).finally(()=>{stream.pending = undefined})
@@ -192,9 +253,10 @@
     async function replace(stream,original) {
       if (Date.now()<stream.retry) return
       const controller = new AbortController()
-      const timer = setTimeout(()=>controller.abort(),1500)
+      const timer = setTimeout(()=>controller.abort(),1900)
       try {
-        if (stream.backup) {
+        if (stream.low && !allowPreview) stream.backup = null
+        if (stream.backup && (!stream.low || Date.now()<stream.nextHD)) {
           try { return await clean(stream,stream.backup,original,controller.signal) }
           catch { stream.backup = null }
         }
@@ -204,15 +266,36 @@
         }
         // Race small groups so a slow web response cannot consume the entire deadline.
         const candidates = new Set([preferred.get(stream.login), 'site:ps4', 'popout',
-          'site:android', 'site', 'mobile_web', 'embed', 'site:ps5', 'site:ios'])
+          'site:android', 'site', 'channel_home_live', 'frontpage', 'mobile_web', 'embed', 'site:ps5', 'site:ios'])
         candidates.delete(undefined)
         const order = [...candidates]
-        const winner = await Promise.any(order.map(async (type,index)=>{
-          if (index>=2) await new Promise(resolve=>setTimeout(resolve,240*Math.floor(index/2)))
+        // A fast preview may win before later groups even start. Rotate
+        // the first group on each retry so all HD profiles get a chance.
+        if (stream.low) {
+          stream.offset = ((stream.offset || 0)+3)%order.length
+          order.push(...order.splice(0,stream.offset))
+        }
+        const hd = Promise.any(order.map(async (type,index)=>{
+          if (index>=2) await new Promise(resolve=>setTimeout(resolve,175*Math.floor(index/2)))
           if (controller.signal.aborted || !active) throw Error()
           return probe(type)
         }))
-        preferred.set(stream.login,winner.type)
+        // Keep the clean bridge alive while periodically retrying HD.
+        const choices = [hd]
+        if (allowPreview) {
+          const low = stream.low && stream.backup
+            ? clean(stream,stream.backup,original,controller.signal).then(text=>({url:stream.backup,text}))
+            : fallback(stream,original,controller.signal)
+          choices.push(low.then(async result=>{
+            await Promise.race([hd.catch(()=>{}),new Promise(resolve=>setTimeout(resolve,300))])
+            if (!allowPreview) throw Error()
+            return result
+          }))
+        }
+        const winner = await Promise.any(choices)
+        stream.low = !winner.type
+        if (stream.low) stream.nextHD = Date.now()+8000
+        else preferred.set(stream.login,winner.type)
         stream.backup = winner.url
         return winner.text
       } catch {
@@ -226,7 +309,7 @@
 
     self.fetch = async function(input,options) {
       const response = await nativeFetch(input,options)
-      if (!active || !response.ok || !response.url.includes('.m3u8')) return response
+      if (!response.ok || !response.url.includes('.m3u8')) return response
       try {
         const url = new URL(response.url)
         const login = url.hostname==='usher.ttvnw.net' && url.pathname.match(/\/channel\/hls\/(\w+)\.m3u8$/)?.[1]
@@ -236,6 +319,7 @@
           for (const track of tracks) streams.set(track.url,{...track,login,master:url.href})
           return response
         }
+        if (!active) return response
         // Low-latency players append sequence parameters after the master loads.
         for (const key of ['_HLS_msn','_HLS_part','_HLS_skip']) {
           if (url.searchParams.has(key)) url.searchParams.delete(key)
@@ -247,15 +331,25 @@
         lastTrack = url.href
         stream.original = original
         if (!hasAd(original) && !previewActive && stream.login!==breakLogin) {
+          // A single unmarked poll can occur between ads in one pod.
+          if (stream.backup && stream.counted && !stream.confirming) {
+            stream.confirming = true
+            try {
+              const held = await clean(stream,stream.backup,original,AbortSignal.timeout(650))
+              if (active && (!stream.low || allowPreview)) return new Response(held,{headers:{'Content-Type':'application/vnd.apple.mpegurl'}})
+            } catch { /* The original is already playable. */ }
+          }
           stream.backup = null
           stream.retry = 0
           stream.counted = false
+          stream.low = false
           return response
         }
+        stream.confirming = false
         const text = stream.pending
           ? await stream.pending.then(()=>replace(stream,original))
           : await prepare(stream,original)
-        if (!active || streams.get(url.href)!==stream) return response
+        if (!active || (stream.low && !allowPreview) || streams.get(url.href)!==stream) return response
         if (!text) {
           bus.postMessage('unavailable')
           return response
@@ -272,12 +366,25 @@
   }
 
   const prefix = '('+protect.toString()+')('+JSON.stringify(name)+');\n'
+  // Some releases construct the classic IVS worker directly, bypassing Blob.
+  window.Worker = new Proxy(Worker,{
+    construct(target,args,receiver) {
+      const url = String(args[0])
+      if (args[1]?.type!=='module' && /^https:\/\/assets\.twitch\.tv\/assets\/amazon-ivs-wasmworker[\w.-]+\.js$/.test(url)) {
+        const blob = new Blob([prefix,'importScripts('+JSON.stringify(url)+')'],{type:'text/javascript'})
+        const local = URL.createObjectURL(blob)
+        try { return Reflect.construct(target,[local,...args.slice(1)],receiver) }
+        finally { URL.revokeObjectURL(local) }
+      }
+      return Reflect.construct(target,args,receiver)
+    }
+  })
   window.Blob = new Proxy(Blob,{
     construct(target,args,receiver) {
       const parts = args[0]
-      if (Array.isArray(parts) && parts.length===1 && typeof parts[0]==='string' &&
-          /^\s*importScripts\(['"]https:\/\/assets\.twitch\.tv\/assets\/amazon-ivs-wasmworker[^'"]+\.js['"]\)/.test(parts[0])) {
-        args[0] = [prefix,parts[0]]
+      if (Array.isArray(parts) && parts.length<=8 && parts.every(p=>typeof p==='string' && p.length<2048) &&
+          /^\s*importScripts\(['"]https:\/\/assets\.twitch\.tv\/assets\/amazon-ivs-wasmworker[^'"]+\.js['"]\)/.test(parts.join(''))) {
+        args[0] = [prefix,...parts]
       }
       return Reflect.construct(target,args,receiver)
     }

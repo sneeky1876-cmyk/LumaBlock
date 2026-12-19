@@ -35,13 +35,14 @@ try {
       }
       requests++
       const {type,platform} = route.request().postDataJSON().variables
+      if (mode==='bridge' && !(type==='autoplay' && platform==='android')) return route.fulfill({status:503,headers})
       if (mode==='platform' && platform!=='ps4') return route.fulfill({status:503,headers})
       if (mode==='fallback' && type!=='mobile_web') return route.fulfill({status:503,headers})
       if (mode==='error') return route.fulfill({status:503,headers})
       body = JSON.stringify({data:{streamPlaybackAccessToken:{signature:'sig',value:'backup'}}})
     } else if (url.hostname==='usher.ttvnw.net') {
       const backup = url.searchParams.has('sig')
-      const size = backup && mode==='low' ? '640x360':'1920x1080'
+      const size = backup && ['low','bridge'].includes(mode) ? '640x360':'1920x1080'
       const codecs = backup && mode==='audio' ? 'avc1,mp4a.40.5':'avc1,mp4a.40.2'
       body = ['#EXTM3U','#EXT-X-STREAM-INF:BANDWIDTH=6000000,RESOLUTION='+size+',CODECS="'+codecs+'",FRAME-RATE=60',
         media+(backup?'backup':'native')+'.m3u8'].join('\n')
@@ -67,7 +68,7 @@ try {
   assert.equal(await page.locator('video').isVisible(),true)
   await page.evaluate(()=>{
     const code = "importScripts('https://assets.twitch.tv/assets/amazon-ivs-wasmworker.min-test.js')"
-    window.player = new Worker(URL.createObjectURL(new Blob([code])))
+    window.player = new Worker(URL.createObjectURL(new Blob([code.slice(0,5),code.slice(5)])))
   })
   const initial = ()=>page.evaluate(()=>fetch('https://gql.twitch.tv/gql',{
     method:'POST',body:JSON.stringify({operationName:'PlaybackAccessToken_Template',
@@ -95,6 +96,7 @@ try {
   await page.evaluate(()=>document.querySelectorAll('.video-player span').forEach(el=>el.remove()))
   await page.waitForTimeout(200)
   mode='normal'
+  await poll()
   assert.match(await poll(),/native.ts/)
   mode='fallback'
   await read(master)
@@ -113,6 +115,7 @@ try {
   assert.match(await poll(),/live.ts/)
   await page.evaluate(()=>window.dispatchEvent(new CustomEvent('lumablock:preview',{detail:false})))
   await page.waitForTimeout(100)
+  await poll()
   assert.match(await poll(),/native.ts/)
   for (mode of ['low','audio','ads','error']) {
     await read(master)
@@ -125,6 +128,16 @@ try {
   await ui.click('[href="#protection"]')
   await ui.click('[data-toggle=twitchPreview]')
   await page.bringToFront()
+  await page.waitForTimeout(100)
+  mode='bridge'
+  await read(master)
+  assert.match(await poll(),/live.ts/)
+  const afterBridge = requests
+  assert.match(await poll(),/live.ts/)
+  assert.equal(requests,afterBridge)
+  mode='normal'
+  await poll()
+  assert.match(await poll(),/native.ts/)
   await page.evaluate(()=>{
     document.querySelector('.video-player').innerHTML = '<div class="video-ref" style="width:640px"><video width="640"></video></div><button style="position:absolute;top:8px;left:8px" id="settings">Settings</button><div class="pbyp-player-instance"><video width="200" muted></video></div>'
     document.querySelector('.video-player').style.cssText='position:relative;width:640px;height:340px'
