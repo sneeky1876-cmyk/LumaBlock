@@ -11,6 +11,7 @@ const media = 'https://test.playlist.ttvnw.net/'
 const ad = '#EXT-X-DATERANGE:ID="break",CLASS="twitch-stitched-ad"'
 let mode = 'clean'
 let requests = 0
+const profiles = []
 try {
   const worker = context.serviceWorkers()[0] || await context.waitForEvent('serviceworker')
   while (!await worker.evaluate(async()=>!!(await chrome.storage.local.get('settings')).settings))
@@ -27,6 +28,11 @@ try {
       return route.fulfill({contentType:'text/javascript',body,headers})
     }
     if (url.hostname==='gql.twitch.tv') {
+      const vars = route.request().postDataJSON().variables
+      if (vars.isLive) {
+        profiles.push(vars.playerType)
+        if (mode==='reject' && vars.playerType==='popout') return route.fulfill({status:403,headers})
+      }
       requests++
       const {type,platform} = route.request().postDataJSON().variables
       if (mode==='platform' && platform!=='ps4') return route.fulfill({status:503,headers})
@@ -41,6 +47,11 @@ try {
         media+(backup?'backup':'native')+'.m3u8'].join('\n')
     } else if (url.hostname==='test.playlist.ttvnw.net') {
       const backup = url.pathname.includes('backup')
+      if (backup && mode==='tail') {
+        body = ['#EXTM3U','#EXT-X-MEDIA-SEQUENCE:78',ad,'#EXTINF:2,ad','ad.ts',
+          '#EXT-X-DISCONTINUITY',...[0,2,4].map(t=>'#EXT-X-PROGRAM-DATE-TIME:2026-01-01T10:00:0'+t+'Z\n#EXTINF:2,live\nlive'+t+'.ts')].join('\n')
+        return route.fulfill({headers,body})
+      }
       const marked = backup ? mode==='ads' : mode!=='normal'
       body = ['#EXTM3U','#EXT-X-MEDIA-SEQUENCE:'+(backup?80:100),marked?(mode==='fallback'?ad.replace('twitch-stitched-ad','twitch-maf-ad'):ad):'#EXT-X-DATERANGE:CLASS="twitch-trigger"',
         '#EXT-X-PROGRAM-DATE-TIME:2026-01-01T10:00:00Z','#EXTINF:2.0,',backup?'live.ts':'native.ts'].join('\n')
@@ -58,6 +69,15 @@ try {
     const code = "importScripts('https://assets.twitch.tv/assets/amazon-ivs-wasmworker.min-test.js')"
     window.player = new Worker(URL.createObjectURL(new Blob([code])))
   })
+  const initial = ()=>page.evaluate(()=>fetch('https://gql.twitch.tv/gql',{
+    method:'POST',body:JSON.stringify({operationName:'PlaybackAccessToken_Template',
+      variables:{login:'example',isLive:true,isVod:false,playerType:'site'}})
+  }).then(r=>r.ok))
+  assert.ok(await initial())
+  mode='reject'
+  assert.ok(await initial())
+  assert.deepEqual(profiles,['popout','popout','site'])
+  mode='clean'
   const read = url=>page.evaluate(url=>new Promise((resolve,reject)=>{
     const timer=setTimeout(()=>reject(Error('worker timeout')),4000)
     player.onmessage=e=>{clearTimeout(timer);resolve(e.data)}
@@ -72,11 +92,18 @@ try {
   const probes = requests
   await poll()
   assert.equal(requests,probes)
+  await page.evaluate(()=>document.querySelectorAll('.video-player span').forEach(el=>el.remove()))
+  await page.waitForTimeout(200)
   mode='normal'
   assert.match(await poll(),/native.ts/)
   mode='fallback'
   await read(master)
   assert.match(await read(media+'native.m3u8?_HLS_msn=3'),/live.ts/)
+  mode='tail'
+  await read(master)
+  const recovered = await poll()
+  assert.match(recovered,/live4\.ts/)
+  assert.doesNotMatch(recovered,/ad\.ts|stitched-ad/)
   mode='platform'
   await read(master)
   assert.match(await poll(),/live.ts/)
@@ -99,7 +126,8 @@ try {
   await ui.click('[data-toggle=twitchPreview]')
   await page.bringToFront()
   await page.evaluate(()=>{
-    document.querySelector('.video-player').innerHTML = '<div class="video-ref" style="position:relative;width:640px"><video width="640"></video></div><div class="pbyp-player-instance"><video width="200" muted></video></div>'
+    document.querySelector('.video-player').innerHTML = '<div class="video-ref" style="width:640px"><video width="640"></video></div><button style="position:absolute;top:8px;left:8px" id="settings">Settings</button><div class="pbyp-player-instance"><video width="200" muted></video></div>'
+    document.querySelector('.video-player').style.cssText='position:relative;width:640px;height:340px'
     for (const video of document.querySelectorAll('video')) {
       const canvas = document.createElement('canvas')
       const paint = canvas.getContext('2d')
@@ -109,7 +137,12 @@ try {
       video.play()
     }
   })
-  await page.waitForSelector('.video-ref canvas',{timeout:6000})
+  await page.waitForSelector('.video-ref canvas',{timeout:1500})
+  assert.equal(await page.evaluate(()=>{
+    const rect=document.querySelector('#settings').getBoundingClientRect()
+    return document.elementFromPoint(rect.x+5,rect.y+5)?.id
+  }),'settings')
+  assert.equal(await page.locator('.video-ref').evaluate(el=>getComputedStyle(el).isolation),'isolate')
   assert.equal(await page.locator('.video-ref video').evaluate(v=>v.muted),true)
   await page.locator('.pbyp-player-instance').evaluate(el=>el.remove())
   await page.waitForSelector('.video-ref canvas',{state:'detached',timeout:2000})

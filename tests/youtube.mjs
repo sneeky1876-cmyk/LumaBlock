@@ -3,9 +3,10 @@ import {chromium} from 'playwright'
 import {copyFile,mkdtemp,writeFile,rm} from 'node:fs/promises'
 import {join} from 'node:path'
 import {tmpdir} from 'node:os'
+import {createServer} from 'node:http'
 
 const path = await mkdtemp(join(tmpdir(),'luma-youtube-'))
-const matches = ['https://www.youtube.com/*']
+const matches = ['https://www.youtube.com/*','http://127.0.0.1/*']
 const scripts = ['youtube-player.js','youtube.js']
 for(const file of scripts) await copyFile('extension/content/'+file,join(path,file))
 await writeFile(join(path,'manifest.json'),JSON.stringify({
@@ -19,12 +20,32 @@ chrome.runtime.onMessage.addListener(m=>{if(m.type==='youtubeBlock') self.skips+
 const context = await chromium.launchPersistentContext('', {
   channel:'chromium',args:['--disable-extensions-except='+path,'--load-extension='+path]
 })
+const data = {videoDetails:{videoId:'fixture',lengthSeconds:'60'},playabilityStatus:{status:'OK'},
+  streamingData:{adaptiveFormats:[{quality:'hd1080',audioQuality:'high'}]},
+  playerAds:[{}],adPlacements:[{}],adSlots:[{}]}
+const server = createServer((request,response)=>{
+  if (request.url.startsWith('/youtubei/v1/player')) {
+    response.writeHead(200,{'content-type':'application/json'})
+    if (request.url.includes('metadata')) {
+      response.end(JSON.stringify({videoDetails:{videoId:'fixture',lengthSeconds:'90'}}))
+      return
+    }
+    if (request.url.includes('malformed')) {
+      response.end('{"adSlots":é')
+      return
+    }
+    response.write('{"videoDetails":')
+    // Keep an incomplete but valid JSON transfer open after its headers arrive.
+    setTimeout(()=>response.end(JSON.stringify(data).slice('{"videoDetails":'.length)),700)
+    return
+  }
+  response.writeHead(200,{'content-type':'text/html'})
+  response.end('<ytd-ad-slot-renderer>Ad</ytd-ad-slot-renderer>')
+})
+await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve))
 try {
   const worker = context.serviceWorkers()[0] || await context.waitForEvent('serviceworker')
   const settings = patch=>worker.evaluate(settings=>chrome.storage.local.set({settings}),patch)
-  const data = {videoDetails:{videoId:'fixture',lengthSeconds:'60'},playabilityStatus:{status:'OK'},
-    streamingData:{adaptiveFormats:[{quality:'hd1080',audioQuality:'high'}]},
-    playerAds:[{}],adPlacements:[{}],adSlots:[{}]}
   await context.route('https://www.youtube.com/**',route=>{
     if(route.request().url().includes('get_watch')) return route.fulfill({json:[{playerResponse:data}]})
     if(route.request().url().includes('youtubei/')) return route.fulfill({json:data})
@@ -59,6 +80,33 @@ try {
     window.ytInitialPlayerResponse.adSlots = [{}]
     return [window.ytInitialPlayerResponse, JSON.parse(JSON.stringify({playerResponse:data}))]
   },data),[cleaned,{playerResponse:cleaned}])
+
+  // Time the network headers independently from the body, while preserving
+  // native response consumers, including a cloned body stream.
+  const timingPage = await context.newPage()
+  await timingPage.goto(`http://127.0.0.1:${server.address().port}/watch?v=fixture`)
+  await timingPage.locator('ytd-ad-slot-renderer').waitFor({state:'hidden',timeout:3000})
+  const timing = await timingPage.evaluate(async()=>{
+    const start = performance.now()
+    const response = await fetch('/youtubei/v1/player')
+    const headers = performance.now()-start
+    const clone = response.clone()
+    const [json,bytes] = await Promise.all([response.json(),clone.arrayBuffer()])
+    return {headers,body:performance.now()-start,json,bytes:JSON.parse(new TextDecoder().decode(bytes))}
+  })
+  assert(timing.body-timing.headers>400,`fetch headers waited for the body: ${JSON.stringify(timing)}`)
+  assert.deepEqual(timing.json,cleaned)
+  assert.deepEqual(timing.bytes,cleaned)
+  assert.equal(await timingPage.evaluate(async()=>{
+    await fetch('/youtubei/v1/player?metadata').then(response=>response.json())
+    let length
+    window.addEventListener('lumablock:duration',event=>{ length=event.detail },{once:true})
+    window.dispatchEvent(new Event('lumablock:duration-request'))
+    return length
+  }),90)
+  assert.equal(await timingPage.evaluate(()=>fetch('/youtubei/v1/player?malformed').then(response=>response.text())),'{"adSlots":é')
+  console.log(`YouTube fetch resolved at ${Math.round(timing.headers)} ms; filtered JSON available at ${Math.round(timing.body)} ms`)
+  await timingPage.close()
 
   // Two unskippable clips, same element and blob URL, no previous program source.
   await page.evaluate(()=>{
@@ -123,5 +171,6 @@ try {
   console.log('PASS YouTube initial, cached, fetch, XHR, double pre-roll, program safety, skip, media settings, count, allowlist and toggle')
 } finally {
   await context.close()
+  await new Promise(resolve=>server.close(resolve))
   await rm(path,{recursive:true,force:true,maxRetries:3})
 }

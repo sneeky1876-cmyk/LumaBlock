@@ -20,7 +20,7 @@
   const playerSelector = '[data-a-target="video-player"],[data-test-selector="video-player"],.video-player,.persistent-player'
   const banner = /direkt nach dieser werbung|bleib dran, um den stream zu unterstützen|right after this ad|stick around to support|^(werbung|advertisement|ad)(?:\s*\(\d+:\d+\))?$/i
   const cta = /^(weitere informationen|mehr erfahren|learn more|more information)$/i
-  let player, scanTimer, discovery
+  let player, scanTimer, discovery, lastMarker
   function scan() {
     scanTimer = undefined
     if (!player?.isConnected) return
@@ -36,6 +36,11 @@
       if (cta.test(value)) buttons.push(parent.closest('button,a,[role=button]') || parent)
     }
     const ad = hide.size || player.querySelector('[data-a-target="video-ad-label"],[data-test-selector="ad-banner-default-id"]')
+    const marker = !!ad
+    if (marker!==lastMarker) {
+      lastMarker = marker
+      window.dispatchEvent(new CustomEvent('lumablock:break',{detail:marker}))
+    }
     if (ad) for (const button of buttons) hide.add(button)
     for (const node of player.querySelectorAll('[data-luma-twitch-overlay]')) {
       if (!hide.has(node)) node.removeAttribute('data-luma-twitch-overlay')
@@ -48,6 +53,8 @@
   function connect() {
     const next = document.querySelector(playerSelector)
     if (next===player) return
+    if (lastMarker) window.dispatchEvent(new CustomEvent('lumablock:break',{detail:false}))
+    lastMarker = false
     observer.disconnect()
     player = next
     if (player) {
@@ -68,12 +75,24 @@
     }
   }
   const previewSelector = '.pbyp-player-instance video,video.pbyp-player-instance,.picture-by-picture-player video'
-  let previewTimer, currentPreview, previewSince, switchedAt, mirror, usePreview
+  let previewTimer, currentPreview, switchedAt, mirror, usePreview
+  // Keep the mirror inside a video-only stacking context. Twitch positions
+  // its buttons and menus in a sibling of the video container.
+  const layers = new CSSStyleSheet()
+  layers.replaceSync(`
+    [data-luma-video-plane] { isolation:isolate !important; z-index:0 !important }
+    .video-player:has([data-luma-video-plane]) .video-player__overlay {
+      z-index:2 !important;
+    }
+  `)
   function restore() {
     if (!mirror) return
     const {main,small,canvas,frame,volume,muted,wasMuted} = mirror
     small.cancelVideoFrameCallback(frame)
+    canvas.parentElement?.removeAttribute('data-luma-video-plane')
     canvas.remove()
+    const index = document.adoptedStyleSheets.indexOf(layers)
+    if (index>=0) document.adoptedStyleSheets.splice(index,1)
     small.muted = muted
     small.volume = volume
     main.muted = wasMuted
@@ -82,7 +101,7 @@
 
   function displayPreview(main,small) {
     const canvas = document.createElement('canvas')
-    canvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none;object-fit:contain;z-index:1'
+    canvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none;object-fit:contain;z-index:auto'
     const context = canvas.getContext('2d',{alpha:false})
     if (!context) return
     mirror = {main,small,canvas,muted:small.muted,volume:small.volume,wasMuted:main.muted,updated:performance.now()}
@@ -96,6 +115,8 @@
         }
         context.drawImage(small,0,0)
         if (!canvas.isConnected) {
+          document.adoptedStyleSheets.push(layers)
+          main.parentElement.setAttribute('data-luma-video-plane','')
           main.parentElement.append(canvas)
           small.volume = main.volume
           small.muted = mirror.wasMuted
@@ -105,7 +126,7 @@
         mirror.frame = small.requestVideoFrameCallback(draw)
       } catch { restore() }
     }
-    mirror.frame = small.requestVideoFrameCallback(draw)
+    draw()
   }
 
   function checkPreview() {
@@ -115,7 +136,6 @@
     if (next!==currentPreview) {
       restore()
       currentPreview = next
-      previewSince = performance.now()
       switchedAt = -Infinity
       window.dispatchEvent(new CustomEvent('lumablock:preview',{detail:!!next}))
     }
@@ -124,16 +144,28 @@
       .find(video=>video!==small && !video.matches(previewSelector) && video.getBoundingClientRect().width>small.getBoundingClientRect().width)
     const now = performance.now()
     if (mirror && (mirror.main!==main || now-mirror.updated>900 || main.paused)) restore()
-    if (!main || main.paused || mirror || now-previewSince<2200 || now-switchedAt<5500) return
+    if (!main || main.paused || mirror || now-switchedAt<5500) return
     displayPreview(main,small)
   }
   window.addEventListener('lumablock:stream-status',event=>{
     if (event.detail==='replacement') {
       switchedAt = performance.now()
-      restore()
+      // Wait until the main decoder has actually displayed the replacement.
+      const current = mirror
+      if (current && !current.returning) {
+        current.returning = true
+        current.main.requestVideoFrameCallback(()=>{
+          if (current===mirror && switchedAt!==-Infinity) restore()
+        })
+      }
+    } else {
+      switchedAt = -Infinity
+      if (enabled) checkPreview()
     }
   })
   function stopPreview() {
+    document.removeEventListener('playing',checkPreview,true)
+    document.removeEventListener('loadeddata',checkPreview,true)
     clearInterval(previewTimer)
     previewTimer = undefined
     restore()
@@ -151,12 +183,14 @@
     if (!enabled || !usePreview) restore()
     if (enabled && !previewTimer) {
       checkPreview()
-      previewTimer = setInterval(checkPreview,400)
+      document.addEventListener('playing',checkPreview,true)
+      document.addEventListener('loadeddata',checkPreview,true)
+      previewTimer = setInterval(checkPreview,250)
     } else if (!enabled) stopPreview()
     const sheets = document.adoptedStyleSheets
     const index = sheets.indexOf(styles)
     const hide = enabled && settings.cosmetic!==false
-    overlays(hide)
+    overlays(enabled)
     if (hide && index<0) sheets.push(styles)
     if (!hide && index>=0) sheets.splice(index,1)
   }

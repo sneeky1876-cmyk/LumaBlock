@@ -25,6 +25,9 @@
   })
   let normalSource
   let timer
+  let pendingCheck
+  let selection
+  let wasAd = false
 
   function visible(element) {
     return element.checkVisibility({opacityProperty:true,visibilityProperty:true}) && element.getClientRects().length > 0
@@ -32,9 +35,12 @@
 
   function check() {
     clearTimeout(timer)
+    clearTimeout(pendingCheck)
+    pendingCheck = undefined
     if (!enabled || !player?.isConnected) return
-    const video = player.querySelector('video.html5-main-video') || player.querySelector('video')
     const ad = player.matches('.ad-showing, .ad-interrupting')
+    wasAd = ad
+    const video = player.querySelector('video.html5-main-video') || player.querySelector('video')
     if (!ad) {
       if (attempted && chrome.runtime?.id) chrome.runtime.sendMessage({type:'youtubeBlock'}).catch(()=>{})
       attempted = false
@@ -85,13 +91,20 @@
   document.addEventListener('loadedmetadata',event=>{
     if (event.target===lastAction?.video) lastAction = undefined
   },true)
-  const observer = new MutationObserver(check)
+  // YouTube changes many player classes and descendants during startup.
+  // Handle a batch together instead of repeating layout reads for every mutation.
+  const observer = new MutationObserver(()=>{
+    if (player?.matches('.ad-showing, .ad-interrupting') !== wasAd) return check()
+    if (pendingCheck === undefined) pendingCheck = setTimeout(check,16)
+  })
   function findPlayer() {
     if (!enabled) return
     const next = document.querySelector(selector)
-    if (player !== next) {
+    const currentSelection = location.pathname + '|' + new URLSearchParams(location.search).get('v')
+    if (player !== next || selection !== currentSelection) {
       observer.disconnect()
       player = next
+      selection = currentSelection
       lastAction = normalSource = undefined
       attempted = false
       if (player) observer.observe(player,{childList:true,subtree:true,attributes:true,
@@ -113,6 +126,8 @@
     if (!hide && index>=0) styles.splice(index,1)
     if (enabled) return findPlayer()
     clearTimeout(timer)
+    clearTimeout(pendingCheck)
+    pendingCheck = undefined
     observer.disconnect()
     player = lastAction = normalSource = undefined
     attempted = false

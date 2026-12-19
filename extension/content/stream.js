@@ -4,6 +4,30 @@
   const name = 'luma-' + crypto.randomUUID()
   const channel = new BroadcastChannel(name)
   let enabled = false
+  // Request the normal live popout playback profile before the initial
+  // playlist is chosen. Keep the original request intact for a retry.
+  const pageFetch = window.fetch
+  window.fetch = async function(input,init) {
+    const url = typeof input==='string' ? input : input?.url
+    if (!enabled || url!=='https://gql.twitch.tv/gql' || typeof init?.body!=='string' ||
+        !init.body.includes('PlaybackAccessToken')) return pageFetch.apply(this,arguments)
+    try {
+      const operation = JSON.parse(init.body)
+      const vars = operation.variables
+      if (operation.operationName?.startsWith('PlaybackAccessToken') && vars?.isLive &&
+          !vars.isVod && vars.playerType==='site' && vars.login) {
+        vars.playerType = 'popout'
+        const response = await pageFetch.call(this,input,{...init,body:JSON.stringify(operation)})
+        if (response.ok && (await response.clone().json()).data?.streamPlaybackAccessToken?.signature) return response
+      }
+    } catch { /* Retry the unchanged request below. */ }
+    return pageFetch.apply(this,arguments)
+  }
+  let breakChannel = ''
+  window.addEventListener('lumablock:break',event=>{
+    breakChannel = event.detail===true ? location.pathname.split('/')[1].toLowerCase() : ''
+    configure()
+  })
   let previewChannel = ''
   window.addEventListener('lumablock:preview',event=>{
     previewChannel = event.detail === true ? location.pathname.split('/')[1].toLowerCase() : ''
@@ -11,7 +35,7 @@
   })
   let lastBlock = -Infinity
   function configure() {
-    channel.postMessage({enabled,previewChannel})
+    channel.postMessage({enabled,previewChannel,breakChannel})
   }
   window.addEventListener('lumablock:twitch',event=>{
     enabled = event.detail === true
@@ -33,13 +57,24 @@
     const nativeFetch = self.fetch.bind(self)
     const streams = new Map()
     const preferred = new Map()
-    let previewLogin = ''
-    let active = false
+    let previewLogin = '', breakLogin = ''
+    let active = false, lastTrack
     bus.onmessage = ({data})=>{
       if (typeof data?.enabled !== 'boolean') return
       previewLogin = data.previewChannel
+      breakLogin = data.breakChannel
+      if (data.enabled && (previewLogin || breakLogin)) {
+        const stream = streams.get(lastTrack)
+        if (stream && (stream.login===previewLogin || stream.login===breakLogin) && stream.original) {
+          // Start looking while Twitch is still playing its buffered segments.
+          prepare(stream,stream.original)
+        }
+      }
       active = data.enabled === true
-      if (!active) streams.clear()
+      if (!active) {
+        streams.clear()
+        lastTrack = undefined
+      }
     }
     bus.postMessage('ready')
 
@@ -62,6 +97,8 @@
 
     // Ordinary broadcasts also carry twitch-trigger date ranges.
     function hasAd(text) {
+      // IVS sometimes labels just the media segment, without an ad date range.
+      if (/^#EXTINF:[\d.]+,\s*(?:ad\b|advertisement|commercial|amazon|stitched)/im.test(text)) return true
       return /#EXT-X-CUE-OUT|twitch-stitched|stitched-ad|twitch-maf-ad|X-TV-TWITCH-AD-|\/adsquared\//i.test(text)
     }
 
@@ -92,10 +129,27 @@
       return match.url
     }
 
+    // Some Twitch sessions retain completed ad ranges in the rolling window.
+    // Recover only an explicitly resumed, independently decodable live tail.
+    function liveTail(text) {
+      if (!hasAd(text)) return text
+      const boundary = text.lastIndexOf('#EXT-X-DISCONTINUITY\n')
+      if (boundary<0 || /#EXT-X-(?:KEY|BYTERANGE):/.test(text)) throw Error()
+      const before = text.slice(0,boundary)
+      const tail = text.slice(boundary)
+      const segments = tail.match(/^#EXTINF:.*$/gm) || []
+      if (hasAd(tail) || segments.length<3 || !segments.every(line=>/,live\s*$/i.test(line)) ||
+          !tail.includes('#EXT-X-PROGRAM-DATE-TIME:') ||
+          (before.includes('#EXT-X-MAP:') && !tail.includes('#EXT-X-MAP:'))) throw Error()
+      const header = before.split('\n').filter(line=>
+        /^#EXTM3U$|^#EXT-X-(?:VERSION|TARGETDURATION|MEDIA-SEQUENCE|INDEPENDENT-SEGMENTS|SERVER-CONTROL|PART-INF)\b/.test(line))
+      return header.join('\n')+'\n'+tail
+    }
+
     async function clean(stream,url,original,signal) {
       const response = await nativeFetch(url,{signal,credentials:'omit',redirect:'error'})
       if (!response.ok) throw Error()
-      const text = await response.text()
+      const text = liveTail((await response.text()).replace(/\r\n/g,'\n'))
       if (!text.startsWith('#EXTM3U') || !text.includes('#EXTINF:') || hasAd(text) ||
           text.includes('#EXT-X-ENDLIST')) throw Error()
       // Require matching timelines. Anchor segment numbers to Twitch's original clock.
@@ -128,6 +182,13 @@
         .replace(/^#EXT-X-TWITCH-PREFETCH:([^\r\n]+)/gm,(_,uri)=>'#EXT-X-TWITCH-PREFETCH:'+absolute(uri))
     }
 
+    function prepare(stream,original) {
+      if (!stream.pending) {
+        stream.pending = replace(stream,original).finally(()=>{stream.pending = undefined})
+      }
+      return stream.pending
+    }
+
     async function replace(stream,original) {
       if (Date.now()<stream.retry) return
       const controller = new AbortController()
@@ -143,7 +204,7 @@
         }
         // Race small groups so a slow web response cannot consume the entire deadline.
         const candidates = new Set([preferred.get(stream.login), 'site:ps4', 'popout',
-          'site:android', 'site', 'mobile_web', 'embed'])
+          'site:android', 'site', 'mobile_web', 'embed', 'site:ps5', 'site:ios'])
         candidates.delete(undefined)
         const order = [...candidates]
         const winner = await Promise.any(order.map(async (type,index)=>{
@@ -155,7 +216,7 @@
         stream.backup = winner.url
         return winner.text
       } catch {
-        stream.retry = Date.now() + 3200
+        stream.retry = Date.now() + 2200
         stream.backup = null
       } finally {
         clearTimeout(timer)
@@ -183,13 +244,17 @@
         if (!stream) return response
         const original = await response.clone().text()
         const previewActive = previewLogin === stream.login && Number(stream.size.split('x')[1]) > 360
-        if (!hasAd(original) && !previewActive) {
+        lastTrack = url.href
+        stream.original = original
+        if (!hasAd(original) && !previewActive && stream.login!==breakLogin) {
           stream.backup = null
           stream.retry = 0
           stream.counted = false
           return response
         }
-        const text = await replace(stream,original)
+        const text = stream.pending
+          ? await stream.pending.then(()=>replace(stream,original))
+          : await prepare(stream,original)
         if (!active || streams.get(url.href)!==stream) return response
         if (!text) {
           bus.postMessage('unavailable')

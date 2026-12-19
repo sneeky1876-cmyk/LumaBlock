@@ -3,7 +3,7 @@
   let enabled = false
   const fields = ['adPlacements','playerAds','adSlots']
   const parse = JSON.parse
-  const schedules = /"(?:adPlacements|adSlots|playerAds)"\s*:/
+  const playerData = /"(?:adPlacements|adSlots|playerAds|videoDetails)"\s*:/
   const lengths = new Map()
   function clean(record) {
     if (!enabled || !record || typeof record !== 'object') return false
@@ -58,7 +58,7 @@
   // Player data can also be serialized inside a watch response or read from cache.
   JSON.parse = function(...args) {
     const data = Reflect.apply(parse,this,args)
-    return enabled && typeof args[0]==='string' && schedules.test(args[0]) ? filter(data) : data
+    return enabled && typeof args[0]==='string' && playerData.test(args[0]) ? filter(data) : data
   }
 
   function endpoint(url) {
@@ -66,7 +66,7 @@
     return /^\/(?:youtubei\/v1\/(?:player|get_watch)|watch|playlist)$/.test(new URL(url).pathname)
   }
   function rewrite(text) {
-    if (!schedules.test(text)) return text
+    if (!enabled || !playerData.test(text)) return text
     const prefix = text.match(/^\)\]\}'\s*/)?.[0] || ''
     const data = parse(text.slice(prefix.length))
     return clean(data) ? prefix + JSON.stringify(data) : text
@@ -74,16 +74,33 @@
   const fetch = window.fetch
   window.fetch = async function(...args) {
     const original = await Reflect.apply(fetch,this,args)
-    if (!enabled || !original.ok || !endpoint(original.url) ||
+    if (!enabled || !original.ok || !original.body || !endpoint(original.url) ||
         original.headers.get('content-type')?.includes('text/html')) return original
     try {
-      const text = await original.clone().text()
-      const filtered = rewrite(text)
-      if (!enabled || filtered===text) return original
       const headers = new Headers(original.headers)
       headers.delete('content-length')
       headers.delete('content-encoding')
-      const response = new Response(filtered,{status:original.status,statusText:original.statusText,headers})
+      // Resolve fetch as soon as the network response headers arrive. Buffer only
+      // the targeted JSON body and run the existing filter when all bytes arrive.
+      const decoder = new TextDecoder()
+      const chunks = []
+      const parts = []
+      const body = original.body.pipeThrough(new TransformStream({
+        transform(chunk) {
+          chunks.push(chunk)
+          parts.push(decoder.decode(chunk,{stream:true}))
+        },
+        flush(controller) {
+          parts.push(decoder.decode())
+          const text = parts.join('')
+          let output = text
+          try { output = rewrite(text) } catch { /* Preserve non-JSON responses. */ }
+          if (output === text) {
+            for (const chunk of chunks) controller.enqueue(chunk)
+          } else controller.enqueue(new TextEncoder().encode(output))
+        }
+      }))
+      const response = new Response(body,{status:original.status,statusText:original.statusText,headers})
       for (const key of ['url','type','redirected']) Object.defineProperty(response,key,{value:original[key]})
       return response
     } catch { return original }
