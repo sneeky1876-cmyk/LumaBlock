@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "LumaBlock",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "minimum_chrome_version": "145",
   "description": "Block ads, trackers and intrusive pop-ups with local controls and private statistics.",
   "icons": {
@@ -56,12 +56,28 @@
     },
     {
       "matches": [
-        "https://*.twitch.tv/*"
+        "https://www.twitch.tv/*",
+        "https://player.twitch.tv/*",
+        "https://m.twitch.tv/*",
+        "https://twitch.tv/*"
+      ],
+      "js": [
+        "content/stream.js"
+      ],
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
+    {
+      "matches": [
+        "https://www.twitch.tv/*",
+        "https://player.twitch.tv/*",
+        "https://m.twitch.tv/*",
+        "https://twitch.tv/*"
       ],
       "js": [
         "content/twitch.js"
       ],
-      "run_at": "document_idle",
+      "run_at": "document_start",
       "world": "ISOLATED"
     }
   ]

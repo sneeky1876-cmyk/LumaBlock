@@ -7,7 +7,7 @@ A local-first Manifest V3 ad and tracker blocker for desktop Chromium 145+. This
 1. Download the private release ZIP and extract it to a permanent folder. Alternatively clone this repository and use the `extension` directory directly.
 2. Open `chrome://extensions` in Chrome or `edge://extensions` in Edge. Enable **Developer mode** and click **Load unpacked**.
 3. Select the directory containing **manifest.json**. Keep it in place. Pin LumaBlock using the extensions menu and reload existing websites.
-4. Open a normal HTTP or HTTPS site. Click the shield to see that tab's count and the last seven days of blocking. Click the gear for settings.
+4. Open a normal HTTP or HTTPS site. The badge counts blocks across navigations in the current tab. Click the shield to see that tab's count and the last seven days of blocking. Click the gear for settings.
 
 Chrome 145 introduced [top-frame domain exclusions](https://developer.chrome.com/docs/extensions/reference/api/declarativeNetRequest#type-RuleCondition). Older browsers and Firefox are unsupported. Browser-internal pages and other restricted pages may have no site control. Chromium is the tested engine. Other Chromium variants may have different policies.
 
@@ -15,13 +15,13 @@ Chrome 145 introduced [top-frame domain exclusions](https://developer.chrome.com
 
 - **Global protection** pauses all categories and custom blocks. An OFF badge indicates a global pause. Filter downloads have their own switch.
 - **Site switch** exempts the displayed hostname and all subdomains. A parent exception may need removal before a child can be protected. Reload after changing rules to restore or remove previously loaded content.
-- **Protection** controls ads, trackers, unsolicited pop-ups and ad-space hiding. Hiding also requires ads to be enabled. Extended protection adds HaGeZi PRO and oisd big when both ads and trackers are enabled. [Twitch protection](docs/twitch.md) hides display slots and covers and mutes detected video ads until playback resumes. Both features default to enabled. Check list counts and update errors here. Manual updates work with automatic updates disabled.
+- **Protection** controls ads, trackers, unsolicited pop-ups and ad-space hiding. Hiding also requires ads to be enabled. Extended protection adds HaGeZi PRO and oisd big when both ads and trackers are enabled. [Twitch protection](docs/twitch.md) hides display slots and looks for a matching clean live playlist during marked breaks. Both features default to enabled. Check list counts and update errors here. Manual updates work with automatic updates disabled.
 - **Site rules** accepts one hostname at a time, up to 2,000 entries per list. Allowlisting `news.example.org` exempts pages visited there. Blocking `ads.example.org` blocks requests to it and its subdomains on protected pages. Direct top-level visits remain available. Wildcards, paths, IPv6 literals and Adblock Plus expressions are unsupported.
 - **Preferences** follows your system or forces light or dark mode. Clearing local statistics preserves preferences and rules. Hover or focus a day to inspect its breakdown.
 
 ## Privacy and permissions
 
-Only filter downloads contact an external service. Seven direct HTTPS requests go to easylist.to, filters.adtidy.org, raw.githubusercontent.com and big.oisd.nl daily when enabled, or on demand. These hosts receive the connection IP address. Downloads omit credentials and referrers. No page content, browsing history, tab URLs or personal rules are submitted. The browser stores filter data, settings, user-entered domains and aggregate counts locally. Per-tab counters use session storage and span navigations in that tab.
+Twitch protection can request alternative public playback from Twitch during detected breaks. Seven direct HTTPS requests go to easylist.to, filters.adtidy.org, raw.githubusercontent.com and big.oisd.nl daily when enabled, or on demand. These hosts receive the connection IP address. Downloads omit credentials and referrers. No page content, browsing history, tab URLs or personal rules are submitted. The browser stores filter data, settings, user-entered domains and aggregate counts locally. Per-tab counters use session storage and span navigations in that tab.
 
 | Capability | Purpose |
 | --- | --- |
@@ -52,7 +52,7 @@ Run `npm run refresh` to replace the bundled snapshot after review, and `node sc
 
 ## Boundaries and troubleshooting
 
-The importer supports plain domains and third-party domain conditions. Additional targeted paths and ad providers are in core.js. Unsupported exceptions may cause breakage. First-party ads, sponsored segments, activated popunders and ads embedded inside media may remain. The Twitch beta lets the break run behind the cover. YouTube in-stream ads remain outside this release. If a page breaks, pause for that site and reload. If updating fails, the last accepted rules remain available. Check the Protection panel and retry later.
+The importer supports plain domains and third-party domain conditions. Additional targeted paths and ad providers are in core.js. Unsupported exceptions may cause breakage. First-party ads, sponsored segments, activated popunders and ads embedded inside media may remain. Twitch ads may still play when a matching alternative is unavailable. YouTube in-stream ads remain outside this release. If a page breaks, pause for that site and reload. If updating fails, the last accepted rules remain available. Check the Protection panel and retry later.
 
 Statistics count matched requests and popup interventions. A single visible ad can make multiple requests. Cosmetic hiding adds no counts. [Chrome limits the debug match event to unpacked extensions](https://developer.chrome.com/docs/extensions/reference/api/declarativeNetRequest#event-onRuleMatchedDebug). A store build needs a different counter before release.
 

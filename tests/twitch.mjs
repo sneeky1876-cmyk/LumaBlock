@@ -1,78 +1,85 @@
-import {chromium} from 'playwright'
-import {mkdtemp, copyFile, writeFile, rm} from 'node:fs/promises'
-import {tmpdir} from 'node:os'
-import {join} from 'node:path'
 import assert from 'node:assert/strict'
+import {chromium} from 'playwright'
+import {resolve} from 'node:path'
 
-// Run the actual isolated script on a local fixture under a routed Twitch URL.
-const dir = await mkdtemp(join(tmpdir(),'luma-twitch-'))
-let browser
+const path = resolve('dist/LumaBlock')
+const context = await chromium.launchPersistentContext('', {
+  channel:'chromium',args:['--disable-extensions-except='+path,'--load-extension='+path]
+})
+const master = 'https://usher.ttvnw.net/api/v2/channel/hls/example.m3u8'
+const media = 'https://test.playlist.ttvnw.net/'
+const ad = '#EXT-X-DATERANGE:ID="break",CLASS="twitch-stitched-ad"'
+let mode = 'clean'
+let requests = 0
 try {
-  await copyFile('extension/content/twitch.js',join(dir,'twitch.js'))
-  await writeFile(join(dir,'worker.js'),'chrome.runtime.onInstalled.addListener(()=>{})')
-  await writeFile(join(dir,'manifest.json'),JSON.stringify({
-    manifest_version:3, name:'Twitch fixture', version:'1', permissions:['storage'],
-    background:{service_worker:'worker.js'},
-    content_scripts:[{matches:['https://*.twitch.tv/*'],js:['twitch.js']}]
-  }))
-  browser = await chromium.launchPersistentContext('',{channel:'chromium',headless:true,
-    args:['--disable-extensions-except='+dir,'--load-extension='+dir]})
-  const worker = browser.serviceWorkers()[0] || await browser.waitForEvent('serviceworker')
-  const settings = patch => worker.evaluate(settings=>chrome.storage.local.set({settings}),patch)
-  const page = await browser.newPage()
-  page.setDefaultTimeout(4500)
-  await page.route('https://www.twitch.tv/**',route=>route.fulfill({contentType:'text/html',body:`
-    <div data-a-target="video-player" style="position:relative">
-      <video></video><span data-a-target="video-ad-countdown" hidden>Ad 1</span>
-    </div><aside class="stream-display-ad">Display</aside>`}))
-  await page.goto('https://www.twitch.tv/channel')
-  const marker = hidden=>page.locator('span').evaluate((element,value)=>{element.hidden=value},hidden)
-  const verify = async (covered, muted=covered) => {
-    await page.waitForFunction(([expected, sound])=>{
-      const video=document.querySelector('video')
-      return video.muted===sound && (getComputedStyle(video).filter==='brightness(0)')===expected &&
-        !!document.querySelector('button')===expected
-    },[covered,muted])
+  const worker = context.serviceWorkers()[0] || await context.waitForEvent('serviceworker')
+  while (!await worker.evaluate(async()=>!!(await chrome.storage.local.get('settings')).settings))
+    await new Promise(resolve=>setTimeout(resolve,100))
+  await context.route('https://**/*',async route=>{
+    const url = new URL(route.request().url())
+    const headers = {'Access-Control-Allow-Origin':'*'}
+    let body
+    if (url.hostname==='www.twitch.tv') {
+      return route.fulfill({contentType:'text/html',body:'<div class="stream-display-ad">Ad</div><video></video>'})
+    }
+    if (url.hostname==='assets.twitch.tv') {
+      body = 'self.onmessage = async e=>postMessage(await (await fetch(e.data)).text())'
+      return route.fulfill({contentType:'text/javascript',body,headers})
+    }
+    if (url.hostname==='gql.twitch.tv') {
+      requests++
+      if (mode==='error') return route.fulfill({status:503,headers})
+      body = JSON.stringify({data:{streamPlaybackAccessToken:{signature:'sig',value:'backup'}}})
+    } else if (url.hostname==='usher.ttvnw.net') {
+      const backup = url.searchParams.has('sig')
+      const size = backup && mode==='low' ? '640x360':'1920x1080'
+      const codecs = backup && mode==='audio' ? 'avc1,mp4a.40.5':'avc1,mp4a.40.2'
+      body = ['#EXTM3U','#EXT-X-STREAM-INF:BANDWIDTH=6000000,RESOLUTION='+size+',CODECS="'+codecs+'",FRAME-RATE=60',
+        media+(backup?'backup':'native')+'.m3u8'].join('\n')
+    } else if (url.hostname==='test.playlist.ttvnw.net') {
+      const backup = url.pathname.includes('backup')
+      const marked = backup ? mode==='ads' : mode!=='normal'
+      body = ['#EXTM3U','#EXT-X-MEDIA-SEQUENCE:'+(backup?80:100),marked?ad:'',
+        '#EXT-X-PROGRAM-DATE-TIME:2026-01-01T10:00:00Z','#EXTINF:2.0,',backup?'live.ts':'native.ts'].join('\n')
+    } else return route.abort()
+    return route.fulfill({headers,body})
+  })
+  const page = await context.newPage()
+  await page.goto('https://www.twitch.tv/example')
+  await page.waitForSelector('.stream-display-ad',{state:'hidden',timeout:3000})
+  await page.evaluate(()=>{
+    const code = "importScripts('https://assets.twitch.tv/assets/amazon-ivs-wasmworker.min-test.js')"
+    window.player = new Worker(URL.createObjectURL(new Blob([code])))
+  })
+  const read = url=>page.evaluate(url=>new Promise((resolve,reject)=>{
+    const timer=setTimeout(()=>reject(Error('worker timeout')),4000)
+    player.onmessage=e=>{clearTimeout(timer);resolve(e.data)}
+    player.postMessage(url)
+  }),url)
+  await page.waitForTimeout(150)
+  const poll = ()=>read(media+'native.m3u8')
+  await read(master)
+  const clean = await poll()
+  assert.ok(clean.includes(media+'live.ts'))
+  assert.match(clean,/#EXT-X-MEDIA-SEQUENCE:100/)
+  const probes = requests
+  await poll()
+  assert.equal(requests,probes)
+  mode='normal'
+  assert.match(await poll(),/native.ts/)
+  for (mode of ['low','audio','ads','error']) {
+    await read(master)
+    assert.match(await poll(),/native.ts/,mode)
   }
-  await page.locator('aside').waitFor({state:'hidden'})
-  await verify(false)
-  await marker(false)
-  await verify(true)
-  await marker(true)
-  await verify(false)
-  await page.locator('video').evaluate(video=>{video.muted=true})
-  await marker(false)
-  await verify(true)
-  await marker(true)
-  await verify(false,true)
-  await marker(false)
-  await verify(true)
-  await page.locator('video').evaluate(video=>{video.muted=false})
-  await verify(false)
-  await page.locator('span').evaluate(node=>node.append('2'))
-  await page.waitForTimeout(200)
-  assert.equal(await page.locator('button').count(),0)
-  await marker(true)
-  await page.waitForTimeout(180)
-  await marker(false)
-  await verify(true)
-  await page.locator('button').click()
-  await verify(false)
-  for(const patch of [{allowlist:['twitch.tv']},{enabled:false},{twitch:false},{ads:false}]){
-    await settings(patch)
-    await page.locator('aside').waitFor({state:'visible'})
-    await verify(false)
-    await settings({})
-    await verify(true)
-  }
-  await page.evaluate(()=>history.pushState({},'','/another'))
-  await verify(false)
-  await page.evaluate(()=>document.querySelector('div').replaceWith(document.querySelector('div').cloneNode(true)))
-  await verify(true)
-  await page.evaluate(()=>document.querySelector('div').append(document.createElement('video')))
-  await verify(false)
-  console.log('PASS Twitch fixture: marker, mute restoration, overrides, site/global switches, navigation, replacement and ambiguous players')
-} finally {
-  await browser?.close()
-  await rm(dir,{recursive:true,force:true,maxRetries:3})
-}
+  assert.equal(await page.evaluate(()=>document.querySelector('video').muted),false)
+  const ui = await context.newPage()
+  await ui.goto(new URL('ui/options.html',worker.url()).href)
+  await ui.waitForFunction(async()=> (await chrome.runtime.sendMessage({type:'state'})).stats.total.ads===1,undefined,{timeout:3000})
+  await ui.click('[href="#protection"]')
+  await ui.click('[data-toggle=twitch]')
+  await page.waitForSelector('.stream-display-ad',{state:'visible',timeout:6000})
+  mode='clean'
+  await read(master)
+  assert.match(await poll(),/native.ts/)
+  console.log('PASS Twitch worker swap, clock alignment, reuse, recovery, quality, failure, count and switch')
+} finally { await context.close() }

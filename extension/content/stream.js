@@ -1,0 +1,169 @@
+// Twitch IVS creates classic workers from a tiny importScripts blob.
+// Install before the page constructs them. Only touch the player bootstrap.
+(() => {
+  const name = 'luma-' + crypto.randomUUID()
+  const channel = new BroadcastChannel(name)
+  let enabled = false
+  let lastBlock = -Infinity
+  function configure() {
+    channel.postMessage({enabled})
+  }
+  window.addEventListener('lumablock:twitch',event=>{
+    enabled = event.detail === true
+    configure()
+  })
+  channel.onmessage = ({data})=>{
+    if (data === 'ready') configure()
+    if (enabled && data === 'replacement' && performance.now()-lastBlock > 30000) {
+      lastBlock = performance.now()
+      window.dispatchEvent(new Event('lumablock:replaced'))
+    }
+  }
+
+  function protect(channelName) {
+    const bus = new BroadcastChannel(channelName)
+    const nativeFetch = self.fetch.bind(self)
+    const streams = new Map()
+    let active = false
+    bus.onmessage = ({data})=>{
+      active = data.enabled === true
+      if (!active) streams.clear()
+    }
+    bus.postMessage('ready')
+
+    function variants(text,base) {
+      const result = []
+      const lines = text.split(/\r?\n/)
+      for (let i=0;i<lines.length-1;i++) {
+        const line = lines[i]
+        if (!line.startsWith('#EXT-X-STREAM-INF:')) continue
+        const url = new URL(lines[i+1],base)
+        if (url.protocol !== 'https:' || !url.hostname.endsWith('.ttvnw.net')) continue
+        const size = line.match(/RESOLUTION=(\d+x\d+)/)?.[1]
+        const codecs = line.match(/CODECS="([^"]+)"/)?.[1]
+        const fps = Number(line.match(/FRAME-RATE=([\d.]+)/)?.[1])
+        const rate = Number(line.match(/BANDWIDTH=(\d+)/)?.[1])
+        if (size && codecs && fps && rate) result.push({url:url.href,size,codecs,fps,rate})
+      }
+      return result
+    }
+
+    function hasAd(text) {
+      return /#EXT-X-CUE-OUT|twitch-stitched-(?:ad|mid|pod)|twitch-maf-ad|\/adsquared\//i.test(text)
+    }
+
+    async function alternate(stream,type,signal) {
+      // Public stream only. No account headers, page cookies or proxy.
+      const options = {credentials:'omit',signal,redirect:'error',referrerPolicy:'no-referrer'}
+      const response = await nativeFetch('https://gql.twitch.tv/gql',{
+        ...options,method:'POST',
+        headers:{'Client-ID':'kimne78kx3ncx6brgo4mv6wki5h1ko','Content-Type':'text/plain;charset=UTF-8'},
+        body:JSON.stringify({
+          operationName:'PlaybackAccessToken',
+          query:'query PlaybackAccessToken($login:String!,$type:String!){streamPlaybackAccessToken(channelName:$login,params:{platform:"web",playerBackend:"mediaplayer",playerType:$type}){value signature}}',
+          variables:{login:stream.login,type}
+        })
+      })
+      const token = (await response.json()).data?.streamPlaybackAccessToken
+      if (!token?.signature || !token.value) throw Error()
+      const master = new URL(stream.master)
+      master.searchParams.set('sig',token.signature)
+      master.searchParams.set('token',token.value)
+      master.searchParams.set('p',String(Math.floor(Math.random()*10000000)))
+      const res = await nativeFetch(master,options)
+      const match = variants(await res.text(),master).find(v=>v.size===stream.size &&
+        v.codecs===stream.codecs && v.fps===stream.fps && v.rate>=stream.rate)
+      if (!match) throw Error()
+      return match.url
+    }
+
+    async function clean(stream,url,original,signal) {
+      const response = await nativeFetch(url,{signal,credentials:'omit',redirect:'error'})
+      if (!response.ok) throw Error()
+      const text = await response.text()
+      if (!text.startsWith('#EXTM3U') || !text.includes('#EXTINF:') || hasAd(text) ||
+          text.includes('#EXT-X-ENDLIST')) throw Error()
+      // Require matching timelines. Anchor segment numbers to Twitch's original clock.
+      const sequence = /#EXT-X-MEDIA-SEQUENCE:(\d+)/
+      const clock = /#EXT-X-PROGRAM-DATE-TIME:([^\r\n]+)/
+      const start = Date.parse(original.match(clock)?.[1])
+      const offset = (Date.parse(text.match(clock)?.[1])-start)/1000
+      const duration = Number(text.match(/#EXTINF:([\d.]+)/)?.[1])
+      const first = Number(original.match(sequence)?.[1])
+      if (!duration || !Number.isFinite(first+offset) || !sequence.test(text) ||
+          Math.abs(offset)>8 || Math.abs(duration-Number(original.match(/#EXTINF:([\d.]+)/)?.[1]))>0.1) throw Error()
+      const number = first+Math.round(offset/duration)
+      if (number<0) throw Error()
+      const absolute = path=>new URL(path,url).href
+      return text.replace(sequence,'#EXT-X-MEDIA-SEQUENCE:'+number)
+        .replace(/^([^#\r\n][^\r\n]*)/gm,absolute)
+        .replace(/URI="([^"]+)"/g,(_,uri)=>'URI="'+absolute(uri)+'"')
+        .replace(/^#EXT-X-TWITCH-PREFETCH:([^\r\n]+)/gm,(_,uri)=>'#EXT-X-TWITCH-PREFETCH:'+absolute(uri))
+    }
+
+    async function replace(stream,original) {
+      if (Date.now()<stream.retry) return
+      const controller = new AbortController()
+      const timer = setTimeout(()=>controller.abort(),1500)
+      try {
+        if (stream.backup) return await clean(stream,stream.backup,original,controller.signal)
+        const winner = await Promise.any(['popout','site'].map(async type=>{
+          const url = await alternate(stream,type,controller.signal)
+          return {url,text:await clean(stream,url,original,controller.signal)}
+        }))
+        stream.backup = winner.url
+        return winner.text
+      } catch {
+        stream.retry = Date.now() + (stream.backup ? 0 : 12000)
+        stream.backup = null
+      } finally {
+        clearTimeout(timer)
+        controller.abort()
+      }
+    }
+
+    self.fetch = async function(input,options) {
+      const response = await nativeFetch(input,options)
+      if (!active || !response.ok || !response.url.includes('.m3u8')) return response
+      try {
+        const url = new URL(response.url)
+        const login = url.hostname==='usher.ttvnw.net' && url.pathname.match(/\/channel\/hls\/(\w+)\.m3u8$/)?.[1]
+        if (login) {
+          const tracks = variants(await response.clone().text(),url)
+          if (streams.size>80) streams.clear()
+          for (const track of tracks) streams.set(track.url,{...track,login,master:url.href})
+          return response
+        }
+        const stream = streams.get(url.href)
+        if (!stream) return response
+        const original = await response.clone().text()
+        if (!hasAd(original)) {
+          stream.backup = null
+          stream.retry = 0
+          stream.replaced = false
+          return response
+        }
+        const text = await replace(stream,original)
+        if (!text || !active || streams.get(url.href)!==stream) return response
+        if (!stream.replaced) bus.postMessage('replacement')
+        stream.replaced = true
+        const headers = new Headers(response.headers)
+        headers.delete('content-length')
+        headers.delete('content-encoding')
+        return new Response(text,{headers})
+      } catch { return response }
+    }
+  }
+
+  const prefix = '('+protect.toString()+')('+JSON.stringify(name)+');\n'
+  window.Blob = new Proxy(Blob,{
+    construct(target,args,receiver) {
+      const parts = args[0]
+      if (Array.isArray(parts) && parts.length===1 && typeof parts[0]==='string' &&
+          /^importScripts\(['"]https:\/\/assets\.twitch\.tv\/assets\/amazon-ivs-wasmworker[^'"]+\.js['"]\)/.test(parts[0])) {
+        args[0] = [prefix,parts[0]]
+      }
+      return Reflect.construct(target,args,receiver)
+    }
+  })
+})()

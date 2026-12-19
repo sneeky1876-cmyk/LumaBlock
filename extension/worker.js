@@ -42,9 +42,36 @@ async function commit(settings, lists, replace=false) {
     await install(previous || defaults,await currentLists())
     throw error
   }
-  await chrome.action.setBadgeBackgroundColor({color:'#53616a'})
-  await chrome.action.setBadgeText({text:settings.enabled?'':'OFF'})
+  await chrome.action.setBadgeBackgroundColor({color:settings.enabled?'#007668':'#53616a'})
+  await chrome.action.setBadgeText({text:settings.enabled?'0':'OFF'})
+  const {tabCounts={}} = await session.get('tabCounts')
+  await updateBadges(tabCounts,settings.enabled)
 }
+
+async function updateBadges(tabCounts,enabled,ids=Object.keys(tabCounts)) {
+  await Promise.all(ids.map(async id=>{
+    const count = tabCounts[id]
+    // Null restores the global badge on pause or reset.
+    const text = enabled && count ? (count>9999?'9k+':String(count)) : null
+    try {
+      await chrome.action.setBadgeText({tabId:Number(id),text})
+    } catch (error) {
+      // The tab may have closed while its counts were being saved.
+      if (!error.message.includes('No tab with id')) console.warn(error.message)
+    }
+  }))
+}
+
+// Chrome clears tab-specific action state when the main document changes.
+chrome.tabs.onUpdated.addListener((id,change)=>{
+  if (change.status!=='complete') return
+  serialize(async()=>{
+    const {tabCounts={}} = await session.get('tabCounts')
+    if (!tabCounts[id]) return
+    const {settings} = await local.get('settings')
+    if (settings?.enabled) await updateBadges(tabCounts,true,[id])
+  })
+})
 
 async function initialize() {
   const {settings,filters} = await local.get(['settings','filters'])
@@ -92,11 +119,12 @@ function flush() {
   days = {}
   tabs = {}
   return serialize(async()=>{
-    const {stats=emptyStats()} = await local.get('stats')
+    const {stats=emptyStats(),settings} = await local.get(['stats','settings'])
     const {tabCounts={}} = await session.get('tabCounts')
     for (const [id,n] of Object.entries(counts)) tabCounts[id] = (tabCounts[id]||0)+n
     await session.set({tabCounts})
     await local.set({stats:merge(stats,increments)})
+    if (settings?.enabled) await updateBadges(tabCounts,true,Object.keys(counts))
   })
 }
 dnr.onRuleMatchedDebug?.addListener(({rule,request})=>{
@@ -140,13 +168,20 @@ async function handle({type,patch,tabId}) {
     days = {}
     tabs = {}
     await serialize(async()=>{
+      const {tabCounts={}} = await session.get('tabCounts')
       await session.set({tabCounts:{}})
       await local.set({stats:emptyStats()})
+      await updateBadges(tabCounts,false)
     })
   } else throw Error('Unknown command.')
   return {ok:true}
 }
 chrome.runtime.onMessage.addListener((message,sender,reply)=>{
+  if (message.type==='twitchBlock' && sender.tab && sender.frameId===0 &&
+      /^https:\/\/(?:www\.|m\.|player\.)?twitch\.tv\//.test(sender.url)) {
+    record('ads',sender.tab.id)
+    return
+  }
   if (message.type==='popup' && sender.tab && sender.frameId===0) {
     record('popups',sender.tab.id)
     return

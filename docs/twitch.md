@@ -1,11 +1,21 @@
-# Twitch protection · experimental
+# Twitch live protection
 
-On top-level Twitch pages, the isolated script looks for visible ad labels or countdowns inside a player containing one visible video. It darkens that video, mutes its audio and offers **Show**. The break still runs at the player's chosen quality and duration. No media URLs, playlists, cookies or credentials are read or redirected. The overlay and cosmetic hiding add no network counts.
+The Twitch toggle applies to top-level Twitch web, mobile and player pages. Enable both global protection and Ads, then reload Twitch. Allowlisted sites bypass the feature. Display-slot hiding also requires cosmetic filtering.
 
-The script restores the previous mute state when the marker disappears, the player is replaced or protection stops. **Show** or unmuting dismisses suppression for the current marker. A channel path change or a marker lasting over five minutes also releases the player. A player-scoped observer handles changes. A 1.5-second scan discovers new players and visibility changes.
+## Playback
 
-The global, site, ads and Twitch controls apply immediately. Hiding selected display ad slots also requires cosmetic hiding. Reload a page after updating or removing the extension.
+The main-world script recognizes Twitch's Amazon IVS worker bootstrap at document start. It adds a local fetch wrapper to that worker. The isolated script sends the user's enabled state and controls a removable stylesheet. The worker tracks the live channel master playlist and matches individual media playlists to their advertised variants.
 
-Embedded players, ambiguous multi-video layouts, ads without visible markers and changed site markup can escape detection. A delayed or stale marker can briefly suppress normal content. Twitch may override audio changes. Marker names such as video-ad-label and video-ad-countdown are also documented in [uAssets experimental filters](https://github.com/uBlockOrigin/uAssets/blob/master/filters/experimental.txt).
+A marked break triggers short, parallel requests for Twitch's public site and popout versions. Only a clean live playlist with matching resolution, frame rate and codec strings and at least the advertised bandwidth qualifies. The wrapper checks segment timing, aligns sequence numbers and resolves relative media URLs. It reuses the successful playlist until the original runs clean. Each lookup has a 1.5 second deadline. Failed searches back off for 12 seconds.
 
-Run `node tests/twitch.mjs` after installing the project's Playwright browser. This exercises the real content script in a temporary Chromium extension against a local DOM fixture, including site exceptions, manual overrides, navigation and player replacement. Live ad inventory and playback quality require separate viewing tests.
+On failure or mismatch the player gets its original response. Video ads can play during a break, especially when every version has ads, the timing differs or Twitch changes its player. The extension leaves the video element, mute and volume controls alone. Twitch's player can still adapt quality. Matching playlist metadata cannot guarantee perceptual quality, sample rate or uninterrupted playback. Separate client-side ad players, VOD, clips and third-party embeds are outside this implementation.
+
+## Privacy and counting
+
+The additional requests use Twitch GraphQL, Usher and Twitch video hosts. They include the channel name and public playback parameters, omit browser credentials and use no external proxy. Playlist addresses and signatures stay in the worker's memory. A successful replacement adds one ad count, rate-limited to once per 30 seconds per page across workers. The badge shows the total for that tab. A replacement measures a playlist substitution, not verified viewing time saved.
+
+## Research and testing
+
+The alternate-player approach and timing checks draw on [TwitchAdSolutions VAFT](https://github.com/Helli24/TwitchAdSolutions/tree/0f4c2961da070d27d1b2c0285e2faca0f47e2663) and [reports on ad-filled alternatives](https://github.com/Helli24/TwitchAdSolutions/issues/36). LumaBlock implements its own worker integration. It ships no downloaded userscript. See the [MIT notice](../extension/data/TwitchAdSolutions-LICENSE.txt).
+
+Run npm run build and node tests/twitch.mjs for the local Chromium fixture. It checks worker injection, replacement and recovery, rejection of lower resolution and different audio codecs, unavailable backups, counting and disabling protection. Live verification requires a separate viewing session.
