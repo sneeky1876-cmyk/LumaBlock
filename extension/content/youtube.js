@@ -39,7 +39,12 @@
     pendingCheck = undefined
     if (!enabled || !player?.isConnected) return
     const ad = player.matches('.ad-showing, .ad-interrupting')
-    wasAd = ad
+    // Normal playback only needs the player class transition. Subscribe to
+    // descendant updates for skip controls just while an ad is showing.
+    if (wasAd !== ad) {
+      wasAd = ad
+      observePlayer()
+    }
     const video = player.querySelector('video.html5-main-video') || player.querySelector('video')
     if (!ad) {
       if (attempted && chrome.runtime?.id) chrome.runtime.sendMessage({type:'youtubeBlock'}).catch(()=>{})
@@ -95,11 +100,16 @@
   // Handle a batch together instead of repeating layout reads for every mutation.
   const observer = new MutationObserver(()=>{
     if (player?.matches('.ad-showing, .ad-interrupting') !== wasAd) return check()
-    if (pendingCheck === undefined) pendingCheck = setTimeout(check,16)
+    if (wasAd && pendingCheck === undefined) pendingCheck = setTimeout(check,16)
   })
+  function observePlayer() {
+    observer.observe(player,wasAd ? {childList:true,subtree:true,attributes:true,
+      attributeFilter:['class','disabled','aria-disabled','hidden']} :
+      {attributes:true,attributeFilter:['class']})
+  }
   function findPlayer() {
     if (!enabled) return
-    const next = document.querySelector(selector)
+    const next = document.getElementById('movie_player') || document.querySelector(selector)
     const currentSelection = location.pathname + '|' + new URLSearchParams(location.search).get('v')
     if (player !== next || selection !== currentSelection) {
       observer.disconnect()
@@ -107,8 +117,8 @@
       selection = currentSelection
       lastAction = normalSource = undefined
       attempted = false
-      if (player) observer.observe(player,{childList:true,subtree:true,attributes:true,
-        attributeFilter:['class','disabled','aria-disabled','hidden']})
+      wasAd = false
+      if (player) observePlayer()
     }
     check()
   }

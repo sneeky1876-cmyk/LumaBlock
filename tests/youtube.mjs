@@ -24,6 +24,18 @@ const data = {videoDetails:{videoId:'fixture',lengthSeconds:'60'},playabilitySta
   streamingData:{adaptiveFormats:[{quality:'hd1080',audioQuality:'high'}]},
   playerAds:[{}],adPlacements:[{}],adSlots:[{}]}
 const server = createServer((request,response)=>{
+  if (request.url.startsWith('/youtubei/v1/get_watch')) {
+    response.writeHead(200,{'content-type':'application/json'})
+    response.write('[{"playerResponse":{"adPla')
+    setTimeout(()=>{
+      response.write('cements":[{"nested":[1,2],"label":"a\\')
+      setTimeout(()=>{
+        response.write('" ] }"}],"streamingData":{"url":"é","id":9007199254740993}}},')
+        setTimeout(()=>response.end('{"other":{"adSlots":[1]}}]'),700)
+      },30)
+    },30)
+    return
+  }
   if (request.url.startsWith('/youtubei/v1/player')) {
     response.writeHead(200,{'content-type':'application/json'})
     if (request.url.includes('metadata')) {
@@ -97,6 +109,18 @@ try {
   assert(timing.body-timing.headers>400,`fetch headers waited for the body: ${JSON.stringify(timing)}`)
   assert.deepEqual(timing.json,cleaned)
   assert.deepEqual(timing.bytes,cleaned)
+  const progressive = await timingPage.evaluate(async()=>{
+    const response = await fetch('/youtubei/v1/get_watch')
+    let text = '', firstPlayer
+    for await (const chunk of response.body.pipeThrough(new TextDecoderStream())) {
+      text += chunk
+      if (!firstPlayer && text.includes('9007199254740993')) firstPlayer = performance.now()
+    }
+    return {text,lead:performance.now()-firstPlayer}
+  })
+  assert.equal(progressive.text,'[{"playerResponse":{"adPlacements":[],"streamingData":{"url":"é","id":9007199254740993}}},{"other":{"adSlots":[1]}}]')
+  assert(progressive.lead>400,'first player waited for the rest of the watch response')
+  console.log('First filtered player available',Math.round(progressive.lead),'ms before watch response ended')
   assert.equal(await timingPage.evaluate(async()=>{
     await fetch('/youtubei/v1/player?metadata').then(response=>response.json())
     let length
@@ -107,6 +131,32 @@ try {
   assert.equal(await timingPage.evaluate(()=>fetch('/youtubei/v1/player?malformed').then(response=>response.text())),'{"adSlots":é')
   console.log(`YouTube fetch resolved at ${Math.round(timing.headers)} ms; filtered JSON available at ${Math.round(timing.body)} ms`)
   await timingPage.close()
+
+  // A filtered pre-roll can leave the program with no bytes. The retry must
+  // target the selected program and never repeat on a failed second load.
+  await page.evaluate(data=>{
+    const player=document.querySelector('#movie_player')
+    const video=document.createElement('video')
+    video.id='stall'
+    player.append(video)
+    window.reloads=[]
+    player.getPlayerState=()=>3
+    player.getCurrentTime=()=>0
+    player.getVideoData=()=>({video_id:'fixture'})
+    player.loadVideoById=id=>reloads.push(id)
+    player.className='ad-created'
+    Object.defineProperties(video,{duration:{value:60},paused:{value:false}})
+    window.ytInitialPlayerResponse=data
+    video.dispatchEvent(new Event('waiting'))
+  },data)
+  await page.waitForFunction(()=>reloads.length===1,undefined,{timeout:3000})
+  await page.evaluate(()=>document.querySelector('#stall').dispatchEvent(new Event('waiting')))
+  await page.waitForTimeout(1400)
+  assert.deepEqual(await page.evaluate(()=>{
+    document.querySelector('#stall').remove()
+    document.querySelector('#movie_player').className=''
+    return reloads
+  }),['fixture'])
 
   // Two unskippable clips, same element and blob URL, no previous program source.
   await page.evaluate(()=>{
