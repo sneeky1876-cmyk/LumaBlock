@@ -1,5 +1,6 @@
 export const defaults = {
   enabled:true, extended:true, twitch:true, ads:true, trackers:true, popups:true, cosmetic:true,
+  youtube:true, interstitials:true, strictPopups:true, scams:true, trustedSites:[],
   autoUpdate:true, theme:'system', allowlist:[], blocked:[]
 }
 
@@ -43,7 +44,7 @@ const trackingPaths = [
   '||bing.com/action/', '||reddit.com/rp.gif'
 ]
 
-export const categories = {1:'ads',2:'trackers',3:'custom',5:'trackers',6:'ads',7:'extended',8:'ads'}
+export const categories = {1:'ads',2:'trackers',3:'custom',5:'trackers',6:'ads',7:'extended',8:'ads',9:'scams',10:'popups'}
 trackingPaths.forEach((_,index)=>{ categories[100+index]='trackers' })
 
 export function compile(s, lists) {
@@ -52,7 +53,7 @@ export function compile(s, lists) {
   function add(id, condition) {
     condition.excludedResourceTypes = ['main_frame']
     if (s.allowlist.length) condition.excludedTopDomains = s.allowlist
-    const priority = {extended:1,ads:2,trackers:3,custom:4}[categories[id]]
+    const priority = {extended:1,popups:2,ads:2,trackers:3,custom:4}[categories[id]]
     rules.push({id,priority,action:{type:'block'},condition})
   }
   function block(id, domains, thirdParty=false, topDomains) {
@@ -79,11 +80,22 @@ export function compile(s, lists) {
   }
   if (s.extended && s.ads && s.trackers && lists.extended) block(7, lists.extended)
   if (s.ads && s.twitch) block(8, ['ads.twitch.tv','amazon-adsystem.com','aaxads.com'],false,['twitch.tv'])
+  if (s.popups && lists.popupHosts) block(10,lists.popupHosts,true)
+  if (s.scams && lists.scams?.length) {
+    const condition = {
+      requestDomains:lists.scams,resourceTypes:['main_frame'],
+      regexFilter:'^https?://(?:[^/]*@)?([a-z0-9.-]+)(?::[0-9]+)?(?:/.*)?$'
+    }
+    if (s.trustedSites.length) condition.excludedRequestDomains = s.trustedSites
+    rules.push({id:9,priority:5,condition,action:{type:'redirect',redirect:{
+      regexSubstitution:chrome.runtime.getURL('warning.html')+'#\\1'
+    }}})
+  }
   block(3, s.blocked)
   return rules
 }
 
-export const zero = () => ({ads:0,extended:0,trackers:0,custom:0,popups:0})
+export const zero = () => ({ads:0,scams:0,extended:0,trackers:0,custom:0,popups:0})
 export const emptyStats = () => ({total:zero(),days:{}})
 export function dateKey(d) {
   return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')

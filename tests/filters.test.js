@@ -34,7 +34,7 @@ function source(title, content) {
   return new Response('[Adblock Plus 2.0]\n! Version: 202612191529\n! Title: ' + title + '\n' + content);
 }
 
-test('downloads seven validated feeds and preserves third-party conditions', async t => {
+test('downloads nine validated feeds and preserves third-party conditions', async t => {
   const calls = new Set()
   t.mock.method(globalThis, 'fetch', async (url, opts) => {
     assert.equal(opts.credentials, 'omit')
@@ -46,7 +46,7 @@ test('downloads seven validated feeds and preserves third-party conditions', asy
     return source(title, '||both.example^\n||conditional.example^$third-party\n'+lines.join('\n'))
   })
   const lists = await download()
-  assert.equal(calls.size,7)
+  assert.equal(calls.size,9)
   assert.ok(lists.ads.includes('both.example'))
   assert.ok(!lists.trackers.includes('both.example'))
   assert.ok(lists.adsThird.includes('conditional.example'))

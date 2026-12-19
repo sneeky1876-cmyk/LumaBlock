@@ -31,7 +31,7 @@ async function currentLists() {
 
 async function commit(settings, lists, replace=false) {
   const changes = {settings}
-  if (replace) Object.assign(changes,{snapshot:await encode(lists),filters:{counts:lists.counts,extended:lists.extended.length,
+  if (replace) Object.assign(changes,{snapshot:await encode(lists),filters:{counts:lists.counts,scams:lists.scams.length,extended:lists.extended.length,
     updated:lists.updated,ads:lists.ads.length,trackers:lists.trackers.length,error:''
   }})
   await install(settings,lists)
@@ -77,7 +77,7 @@ async function initialize() {
   const {settings,filters} = await local.get(['settings','filters'])
   const seed = await bundled()
   let lists = seed
-  if (filters?.counts && filters.updated >= seed.updated) {
+  if (filters?.scams && filters.updated >= seed.updated) {
     try { lists = await currentLists() } catch { lists = seed }
   }
   await commit({...defaults,...settings},lists,lists===seed)
@@ -157,7 +157,7 @@ async function handle({type,patch,tabId}) {
   if (type==='set') await serialize(async()=>{
     const {settings} = await local.get('settings')
     const next = applyPatch(settings,patch)
-    if (Object.keys(patch).some(k=>['enabled','ads','trackers','extended','twitch','blocked','allowlist'].includes(k)))
+    if (Object.keys(patch).some(k=>['enabled','ads','trackers','extended','twitch','popups','trustedSites','scams','blocked','allowlist'].includes(k)))
       await commit(next,await currentLists())
     else await local.set({settings:next})
   })
@@ -177,6 +177,23 @@ async function handle({type,patch,tabId}) {
   return {ok:true}
 }
 chrome.runtime.onMessage.addListener((message,sender,reply)=>{
+  if (sender.url?.startsWith(chrome.runtime.getURL('warning.html')+'#') && message.type==='trust') {
+    serialize(async()=>{
+      const host = new URL(sender.url).hash.slice(1)
+      const {settings} = await local.get('settings')
+      const lists = await currentLists()
+      if (!lists.scams.some(d=>host===d || host.endsWith('.'+d))) throw Error('This address is no longer listed.')
+      const next = applyPatch(settings,{trustedSites:[...settings.trustedSites,host]})
+      await commit(next,lists)
+      return {ok:true}
+    }).then(reply,e=>reply({error:e.message}))
+    return true
+  }
+  if (sender.tab && sender.frameId===0 && (message.type==='interstitial' ||
+      (message.type==='youtubeBlock' && /^https:\/\/(?:(?:www|m)\.)?youtube(?:-nocookie)?\.com\//.test(sender.url)))) {
+    record('ads',sender.tab.id)
+    return
+  }
   if (message.type==='twitchBlock' && sender.tab && sender.frameId===0 &&
       /^https:\/\/(?:www\.|m\.|player\.)?twitch\.tv\//.test(sender.url)) {
     record('ads',sender.tab.id)

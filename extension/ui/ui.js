@@ -5,7 +5,7 @@ const popup = document.body.classList.contains('popup')
 const send = message => chrome.runtime.sendMessage(message)
 const format = value => value.toLocaleString()
 const short = new Intl.NumberFormat(undefined, {notation:'compact', maximumFractionDigits:1})
-const labels = {ads:'Ads', trackers:'Trackers', popups:'Pop-ups', custom:'Custom', extended:'Extended'}
+const labels = {ads:'Ads', trackers:'Trackers', popups:'Pop-ups', custom:'Custom', extended:'Extended', scams:'Scams'}
 const keys = Object.keys(labels)
 const sum = counts => keys.reduce((n,k) => n + (counts[k] || 0), 0)
 
@@ -18,6 +18,17 @@ const icons = {
 }
 for (const el of document.querySelectorAll('[data-icon]')) {
   el.insertAdjacentHTML('afterbegin', `<svg width="19" height="19" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round">${icons[el.dataset.icon]}</svg>`)
+}
+
+// Interleaved curves give the status banner depth at both toolbar and desktop sizes.
+for (let i=0;i<42;i++) {
+  const curve = document.createElementNS('http://www.w3.org/2000/svg','path')
+  const y = 52 + i * 3
+  curve.setAttribute('d',`M0 ${y} C 170 ${y-155} 200 ${245-i*3} 330 ${107-i*1.7} S 520 ${-94+i*6} 640 ${96+i*3}`)
+  curve.setAttribute('stroke',i%3 ? '#4ce4be' : '#74caff')
+  curve.setAttribute('stroke-opacity',0.17+Math.sin(i/41*Math.PI)*0.43)
+  curve.setAttribute('fill','none')
+  $('waves').append(curve)
 }
 
 function element(tag, parent, text = '', name = '') {
@@ -50,6 +61,7 @@ function chart(stats) {
   show(totals)
   for (const {date, counts} of week) {
     const col = element('button', $('chart'))
+    col.classList.toggle('empty', !sum(counts))
     col.setAttribute('aria-label', date.toDateString() + ', ' + format(sum(counts)) + ' blocked')
     const track = element('span', col)
     for (const k of keys) {
@@ -89,14 +101,17 @@ async function refresh() {
       $('host').textContent = $('host').title = host || 'Unavailable here'
       $('site').disabled = !settings.enabled || !host
       $('site').setAttribute('aria-checked', !!host && settings.enabled && !allowedBy)
-      $('site-status').textContent = !host ? 'Open or reload a website to use this control' :
+      $('site-status').textContent = !host ? 'Open or reload a website' :
         !settings.enabled ? 'Global protection paused' : allowedBy ? 'Paused on ' + allowedBy :
         format(tabCount) + ' blocked in this tab'
     } else {
+      $('today').textContent = new Date().toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric'})
       $('theme').value = settings.theme
       $('filters').textContent = format(filters.ads) + ' ad domains · ' + format(filters.trackers) + ' tracker domains'
       if (filters.counts) {
         $('filters').textContent += ' · ' + format(filters.extended) + ' extended domains'
+        if (filters.scams!=null) $('filters').textContent += ' · ' + format(filters.scams) + ' scam domains'
+        document.querySelector('summary').textContent = format(Object.keys(filters.counts).length) + ' subscriptions'
         if (state?.filters.updated !== filters.updated) {
           $('sources').replaceChildren()
           for (const [title,count] of Object.entries(filters.counts)) {
@@ -108,10 +123,10 @@ async function refresh() {
       $('updated').textContent = filters.updated ? 'Last updated ' + new Date(filters.updated).toLocaleString() : 'Using bundled filters'
       $('error').hidden = !filters.error
       $('error').textContent = filters.error
-      for (const key of ['blocked','allowlist']) {
+      for (const key of ['blocked','allowlist','trustedSites']) {
         if (JSON.stringify(settings[key]) === JSON.stringify(state?.settings[key])) continue
         $(key).replaceChildren()
-        if (!settings[key].length) element('li', $(key), 'No domains added yet.', 'muted')
+        if (!settings[key].length) element('li', $(key), key==='trustedSites' ? 'No exceptions' : 'No domains added yet.', 'muted')
         for (const domain of settings[key]) {
           const item = element('li', $(key), domain, 'row')
           const remove = element('button', item, 'Remove')
@@ -165,6 +180,7 @@ if (popup) {
   window.onhashchange = navigate
   navigate()
   $('version').textContent = 'LumaBlock v' + chrome.runtime.getManifest().version
+  $('manage').onclick = () => { location.hash = 'protection' }
   $('theme').onchange = e => set({theme:e.target.value})
   $('reset').onclick = () => {
     if (confirm('Permanently clear your block counts?')) mutate({type:'reset'},'Statistics cleared')

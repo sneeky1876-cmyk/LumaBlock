@@ -11,7 +11,7 @@ Chrome owns matching through [declarativeNetRequest](https://developer.chrome.co
 | 2, 5 and 100–109 | Trackers, third-party and path rules | 3 |
 | 3 | User-defined destinations | 4 |
 
-Every block excludes main-frame navigations and allowlisted top-level domains. Subframes inherit the top-level site's exception. Chrome picks the highest-priority matching block. Custom rules therefore win for counting. The supplement covers selected ad networks and analytics services only on third-party requests. Its domains are separate from subscription counts.
+Rule 9 redirects listed scam sites to a local warning page unless explicitly trusted. Rule 10 blocks third-party popup hosts. Every subresource block excludes main-frame navigations and allowlisted top-level domains. Subframes inherit the top-level site's exception. Chrome picks the highest-priority matching block. Custom rules therefore win for counting. The supplement covers selected ad networks and analytics services only on third-party requests. Its domains are separate from subscription counts.
 
 ## Configuration and recovery
 
@@ -19,7 +19,7 @@ The worker is the single writer. UI pages request state or send a validated sett
 
 Installation and browser startup reconcile local preferences, the cached lists and the bundled snapshot. The newer compatible snapshot wins. Legacy two-list caches migrate to the bundled seven-list seed. A serialized queue orders preference mutations, filter replacements and statistics writes. Theme and page-only changes bypass rule recompilation. Dynamic rules are replaced in one atomic Chrome operation. The cache and preferences are saved afterwards. If storage rejects that write, the worker attempts to reinstall the previous rules. These two APIs have no shared transaction. A crash between writes may leave a temporary mismatch until startup.
 
-An alarm checks age every six hours. A refresh downloads both lists outside the queue and re-reads current settings before applying the candidate. Concurrent downloads share one promise. A failed candidate leaves the prior rules in place and exposes the error for retry. The [filter guide](filters.md) documents validation and coverage.
+An alarm checks age every six hours. A refresh downloads nine lists outside the queue and re-reads current settings before applying the candidate. Concurrent downloads share one promise. A failed candidate leaves the prior rules in place and exposes the error for retry. The [filter guide](filters.md) documents validation and coverage.
 
 ## Statistics and rendering
 

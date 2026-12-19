@@ -8,6 +8,8 @@ export const sources = [
   ['AdGuard Mobile Ads filter','ads',adguard+'11.txt',500],
   ['AdGuard Tracking Protection filter','trackers',adguard+'3.txt',80000],
   ["HaGeZi's Multi PRO",'extended','https://raw.githubusercontent.com/hagezi/dns-blocklists/main/adblock/pro.txt',150000],
+  ["HaGeZi's Fake",'scams','https://raw.githubusercontent.com/hagezi/dns-blocklists/main/adblock/fake.txt',4000],
+  ["HaGeZi's Pop-Up Ads",'popupHosts','https://raw.githubusercontent.com/hagezi/dns-blocklists/main/adblock/popupads.txt',30000],
   ['oisd big','extended','https://big.oisd.nl/',150000]
 ]
 const LABEL = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
@@ -69,21 +71,21 @@ async function readSource([title,category,url,min]) {
 }
 
 export async function download() {
-  const groups = {ads:new Set(),trackers:new Set(),extended:new Set(),adsThird:new Set(),trackersThird:new Set()}
+  const groups = {ads:new Set(),trackers:new Set(),extended:new Set(),scams:new Set(),popupHosts:new Set(),adsThird:new Set(),trackersThird:new Set()}
   const counts = {}
   // Limit peak memory from decompression and parsing.
   for (let i=0; i<sources.length; i+=2) {
     const pair = await Promise.all(sources.slice(i,i+2).map(readSource))
     for (const {title,category,domains,third} of pair) {
-      counts[title] = domains.size + (category==='extended' ? 0 : third.size)
+      counts[title] = domains.size + (groups[category+'Third'] ? third.size : 0)
       for (const host of domains) groups[category].add(host)
-      if (category !== 'extended') for (const host of third) groups[category+'Third'].add(host)
+      if (groups[category+'Third']) for (const host of third) groups[category+'Third'].add(host)
     }
   }
   const result = {counts,updated:Date.now()}
   const seen = new Set()
   for (const [key,domains] of Object.entries(groups)) {
-    result[key] = [...domains].filter(host=>!seen.has(host)).sort()
+    result[key] = [...domains].filter(host=>key==='scams' || !seen.has(host)).sort()
     if (key==='ads' || key==='trackers') for (const host of domains) seen.add(host)
   }
   return result

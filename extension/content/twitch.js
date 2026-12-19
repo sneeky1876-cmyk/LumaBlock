@@ -2,6 +2,12 @@
   const host = location.hostname
   const styles = new CSSStyleSheet()
   styles.replaceSync(`
+    [data-luma-twitch-overlay], [data-a-target="video-ad-label"],
+    [data-a-target="video-ad-countdown"], [data-a-target="ad-countdown"],
+    [data-a-target="video-ad-cta"], [data-a-target="video-ad-info"],
+    [data-test-selector="ad-banner-default-id"]:not(:has(video)),
+    [data-test-selector="ad-banner-default-text"],
+    [data-test-selector="ad-cta-button"],
     :is(#twilight-sticky-footer-root .advertisement,
       [data-a-target="stream-display-ad"], [data-test-selector="stream-display-ad"],
       [data-a-target="channel-leaderboard-ad"], .stream-display-ad,
@@ -9,6 +15,57 @@
       display: none !important;
     }
   `)
+  // React sometimes renders localized ad copy without stable selectors.
+  const playerSelector = '[data-a-target="video-player"],[data-test-selector="video-player"],.video-player,.persistent-player'
+  const banner = /direkt nach dieser werbung|bleib dran, um den stream zu unterstützen|right after this ad|stick around to support|^(werbung|advertisement|ad)(?:\s*\(\d+:\d+\))?$/i
+  const cta = /^(weitere informationen|mehr erfahren|learn more|more information)$/i
+  let player, scanTimer, discovery
+  function scan() {
+    scanTimer = undefined
+    if (!player?.isConnected) return
+    const hide = new Set()
+    const buttons = []
+    const nodes = document.createTreeWalker(player,NodeFilter.SHOW_TEXT)
+    while (nodes.nextNode()) {
+      const node = nodes.currentNode
+      const value = node.data.trim()
+      if (!value || value.length>350) continue
+      const parent = node.parentElement
+      if (banner.test(value)) hide.add(parent)
+      if (cta.test(value)) buttons.push(parent.closest('button,a,[role=button]') || parent)
+    }
+    const ad = hide.size || player.querySelector('[data-a-target="video-ad-label"],[data-test-selector="ad-banner-default-id"]')
+    if (ad) for (const button of buttons) hide.add(button)
+    for (const node of player.querySelectorAll('[data-luma-twitch-overlay]')) {
+      if (!hide.has(node)) node.removeAttribute('data-luma-twitch-overlay')
+    }
+    for (const node of hide) {
+      if (!node.querySelector('video,input,[data-a-target="player-controls"]')) node.setAttribute('data-luma-twitch-overlay','')
+    }
+  }
+  const observer = new MutationObserver(()=>{ scanTimer ??= setTimeout(scan,80) })
+  function connect() {
+    const next = document.querySelector(playerSelector)
+    if (next===player) return
+    observer.disconnect()
+    player = next
+    if (player) {
+      observer.observe(player,{childList:true,subtree:true,characterData:true})
+      scan()
+    }
+  }
+  function overlays(hide) {
+    if (hide && !discovery) {
+      connect()
+      discovery = setInterval(connect,1500)
+    } else if (!hide) {
+      clearInterval(discovery)
+      clearTimeout(scanTimer)
+      observer.disconnect()
+      discovery = scanTimer = player = undefined
+      document.querySelectorAll('[data-luma-twitch-overlay]').forEach(node=>node.removeAttribute('data-luma-twitch-overlay'))
+    }
+  }
   let enabled = false
   let revision = 0
   function apply(settings={}) {
@@ -18,6 +75,7 @@
     const sheets = document.adoptedStyleSheets
     const index = sheets.indexOf(styles)
     const hide = enabled && settings.cosmetic!==false
+    overlays(hide)
     if (hide && index<0) sheets.push(styles)
     if (!hide && index>=0) sheets.splice(index,1)
   }

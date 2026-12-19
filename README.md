@@ -19,9 +19,11 @@ Chrome 145 introduced [top-frame domain exclusions](https://developer.chrome.com
 - **Site rules** accepts one hostname at a time, up to 2,000 entries per list. Allowlisting `news.example.org` exempts pages visited there. Blocking `ads.example.org` blocks requests to it and its subdomains on protected pages. Direct top-level visits remain available. Wildcards, paths, IPv6 literals and Adblock Plus expressions are unsupported.
 - **Preferences** follows your system or forces light or dark mode. Clearing local statistics preserves preferences and rules. Hover or focus a day to inspect its breakdown.
 
+Strict popup protection, interstitial hiding and scam warnings start enabled. Under **Protection**, switch off strict mode if a legitimate window fails to open. Scam warnings check the HaGeZi Fake list locally before navigation. Trusting a site opens its HTTPS homepage and exempts its subdomains. Remove the exception under **Site rules**.
+
 ## Privacy and permissions
 
-Twitch protection can request alternative public playback from Twitch during detected breaks. Seven direct HTTPS requests go to easylist.to, filters.adtidy.org, raw.githubusercontent.com and big.oisd.nl daily when enabled, or on demand. These hosts receive the connection IP address. Downloads omit credentials and referrers. No page content, browsing history, tab URLs or personal rules are submitted. The browser stores filter data, settings, user-entered domains and aggregate counts locally. Per-tab counters use session storage and span navigations in that tab.
+Twitch protection can request alternative public playback from Twitch during detected breaks. Nine direct HTTPS requests go to easylist.to, filters.adtidy.org, raw.githubusercontent.com and big.oisd.nl daily when enabled, or on demand. These hosts receive the connection IP address. Downloads omit credentials and referrers. No page content, browsing history, tab URLs or personal rules are submitted. The browser stores filter data, settings, user-entered domains and aggregate counts locally. Per-tab counters use session storage and span navigations in that tab.
 
 | Capability | Purpose |
 | --- | --- |
@@ -29,7 +31,7 @@ Twitch protection can request alternative public playback from Twitch during det
 | declarativeNetRequestFeedback | Match events for unpacked statistics |
 | storage | Settings, filter snapshot and counters |
 | alarms | Six-hour checks for due refreshes |
-| Four HTTPS subscription hosts listed above | Fetch seven fixed filter files |
+| HTTP and HTTPS host access | Redirect listed scam sites to local warnings and fetch nine fixed subscriptions |
 | HTTP and HTTPS content scripts | Hostname for the toolbar, page cosmetics and popup control |
 
 ## Development
@@ -52,7 +54,7 @@ Run `npm run refresh` to replace the bundled snapshot after review, and `node sc
 
 ## Boundaries and troubleshooting
 
-The importer supports plain domains and third-party domain conditions. Additional targeted paths and ad providers are in core.js. Unsupported exceptions may cause breakage. First-party ads, sponsored segments, activated popunders and ads embedded inside media may remain. Twitch ads may still play when a matching alternative is unavailable. YouTube in-stream ads remain outside this release. If a page breaks, pause for that site and reload. If updating fails, the last accepted rules remain available. Check the Protection panel and retry later.
+The importer supports plain domains and third-party domain conditions. Additional targeted paths and ad providers are in core.js. Unsupported exceptions may cause breakage. First-party ads, sponsored segments, activated popunders and ads embedded inside media may remain. Twitch ads may still play when a matching alternative is unavailable. The [YouTube beta](docs/youtube.md) handles supported ad schedules and visible skip controls. Server-inserted ads may remain. If a page breaks, pause for that site and reload. If updating fails, the last accepted rules remain available. Check the Protection panel and retry later.
 
 Statistics count matched requests and popup interventions. A single visible ad can make multiple requests. Cosmetic hiding adds no counts. [Chrome limits the debug match event to unpacked extensions](https://developer.chrome.com/docs/extensions/reference/api/declarativeNetRequest#event-onRuleMatchedDebug). A store build needs a different counter before release.
 

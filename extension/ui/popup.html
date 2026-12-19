@@ -10,36 +10,36 @@
 </head>
 <body class="popup">
 <header class="row">
-  <div class="brand"><img src="logo.svg" width="30" alt="">LumaBlock</div>
+  <div class="brand"><img src="logo.svg" width="26" alt="">LumaBlock</div>
   <button id="options" data-icon="settings" title="Open settings" aria-label="Open settings"></button>
 </header>
 <main>
-  <section class="hero">
-  <div class="rings"><img src="logo.svg" alt=""></div>
-  <span class="eyebrow">Global protection</span>
-  <h1 id="status">Connecting…</h1>
-  <button class="switch" role="switch" aria-label="Global protection" data-toggle="enabled" disabled></button>
-</section>
-  <section class="row card site">
-    <span class="tile" data-icon="globe"></span>
-    <div class="grow">
-      <h2 id="host">Current site</h2>
-      <span class="muted" id="site-status"></span>
-    </div>
-    <button id="site" class="switch" role="switch" aria-label="Protection on this site" disabled></button>
-  </section>
-  <section class="card activity">
-  <div class="row">
-    <h2>Blocked activity</h2>
-    <span class="muted" id="range">Last 7 days</span>
-  </div>
-  <div class="summary"><strong id="sum">–</strong> <span class="muted" id="period">blocked this week</span></div>
-  <div id="chart" aria-label="Daily blocks"></div>
-  <div id="legend"></div>
-</section>
+    <section class="hero row">
+      <svg id="waves" viewBox="0 0 640 160" preserveAspectRatio="none" aria-hidden="true"></svg>
+      <div>
+        <div class="eyebrow">Global protection</div>
+        <div id="status">Connecting…</div>
+      </div>
+      <button class="switch" role="switch" aria-label="Global protection" data-toggle="enabled" disabled></button>
+    </section>
+    <section class="row site card">
+      <div class="tile" data-icon="globe"></div>
+      <div class="grow">
+        <h2 id="host">Current site</h2>
+        <span class="muted" id="site-status"></span>
+      </div>
+      <button id="site" class="switch" role="switch" aria-label="Protection on this site" disabled></button>
+    </section>
+    <section class="card activity">
+      <div class="plot">
+        <h2>Blocking activity</h2>
+        <div class="summary"><strong id="sum">–</strong> <span class="muted" id="period">blocked in 7 days</span></div>
+        <div id="chart" aria-label="Daily blocks"></div>
+      </div>
+      <div class="breakdown"><h2>By category</h2><div id="legend"></div></div>
+    </section>
 </main>
 <footer class="row"><span id="lifetime"></span><button id="reload" data-icon="refresh">Reload tab</button></footer>
 <div role="status" id="toast" hidden></div>
 </body>
 </html>
-

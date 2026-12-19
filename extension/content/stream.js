@@ -48,8 +48,9 @@
       return result
     }
 
+    // Ordinary broadcasts also carry twitch-trigger date ranges.
     function hasAd(text) {
-      return /#EXT-X-CUE-OUT|twitch-stitched-(?:ad|mid|pod)|twitch-maf-ad|\/adsquared\//i.test(text)
+      return /#EXT-X-CUE-OUT|twitch-stitched|stitched-ad|twitch-maf-ad|X-TV-TWITCH-AD-|\/adsquared\//i.test(text)
     }
 
     async function alternate(stream,type,signal) {
@@ -106,15 +107,22 @@
       const controller = new AbortController()
       const timer = setTimeout(()=>controller.abort(),1500)
       try {
-        if (stream.backup) return await clean(stream,stream.backup,original,controller.signal)
-        const winner = await Promise.any(['popout','site'].map(async type=>{
+        if (stream.backup) {
+          try { return await clean(stream,stream.backup,original,controller.signal) }
+          catch { stream.backup = null }
+        }
+        const probe = async type=>{
           const url = await alternate(stream,type,controller.signal)
           return {url,text:await clean(stream,url,original,controller.signal)}
-        }))
+        }
+        const winner = await Promise.any(['popout','site'].map(probe)).catch(()=>{
+          if (controller.signal.aborted) throw Error()
+          return Promise.any(['mobile_web','embed'].map(probe))
+        })
         stream.backup = winner.url
         return winner.text
       } catch {
-        stream.retry = Date.now() + (stream.backup ? 0 : 12000)
+        stream.retry = Date.now() + 5000
         stream.backup = null
       } finally {
         clearTimeout(timer)
@@ -133,6 +141,10 @@
           if (streams.size>80) streams.clear()
           for (const track of tracks) streams.set(track.url,{...track,login,master:url.href})
           return response
+        }
+        // Low-latency players append sequence parameters after the master loads.
+        for (const key of ['_HLS_msn','_HLS_part','_HLS_skip']) {
+          if (url.searchParams.has(key)) url.searchParams.delete(key)
         }
         const stream = streams.get(url.href)
         if (!stream) return response

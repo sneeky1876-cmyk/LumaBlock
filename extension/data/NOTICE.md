@@ -22,3 +22,5 @@ Additional subscriptions in version 0.2.0
 - Stephan van Ruth [oisd big](https://big.oisd.nl/). [GPLv3](https://github.com/sjhgvr/oisd/blob/main/LICENSE).
 
 The same extraction, normalization and deduplication apply to these subscriptions. LumaBlock also preserves third-party-only domain rules from EasyList, EasyPrivacy and the three AdGuard feeds in separate arrays. The combined snapshot is distributed under GPLv3.
+
+Version 0.4.0 adds HaGeZi’s [Fake](https://raw.githubusercontent.com/hagezi/dns-blocklists/main/adblock/fake.txt) and [Pop-Up Ads](https://raw.githubusercontent.com/hagezi/dns-blocklists/main/adblock/popupads.txt) under the same [GPLv3 license](https://github.com/hagezi/dns-blocklists/blob/main/LICENSE). The importer extracts and sorts plain domain rules, retaining scam entries independently of ad and tracker lists.

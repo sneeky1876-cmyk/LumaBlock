@@ -2,7 +2,7 @@
 
 LumaBlock ships a snapshot of [EasyList](https://easylist.to/easylist/easylist.txt)
 for advertising and [EasyPrivacy](https://easylist.to/easylist/easyprivacy.txt)
-for tracking, plus AdGuard Base, Mobile Ads and Tracking Protection, HaGeZi Multi PRO and oisd big. Both are published by [the EasyList authors](https://easylist.to/).
+for tracking, plus AdGuard Base, Mobile Ads and Tracking Protection, HaGeZi Multi PRO, Fake, Pop-Up Ads and oisd big. Both are published by [the EasyList authors](https://easylist.to/).
 See the [data notice](../extension/data/NOTICE.md) for attribution and licensing.
 
 ## What the importer supports
@@ -21,7 +21,7 @@ breakage. Allowlist an affected site while reviewing an issue.
 
 ## Network and validation
 
-Updates request the seven fixed URLs in the data notice. The server sees
+Updates request the nine fixed URLs in the data notice. The server sees
 normal connection metadata including the client's IP address. Fetch omits
 cookies, the referrer and browsing history, rejects redirects and bypasses the
 HTTP cache. No code from the subscriptions executes.

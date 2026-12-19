@@ -20,7 +20,7 @@ try {
     const headers = {'Access-Control-Allow-Origin':'*'}
     let body
     if (url.hostname==='www.twitch.tv') {
-      return route.fulfill({contentType:'text/html',body:'<div class="stream-display-ad">Ad</div><video></video>'})
+      return route.fulfill({contentType:'text/html',body:'<div class="stream-display-ad">Ad</div><div class="video-player"><video></video><span>Erlebe DerNafriTN direkt nach dieser Werbung.</span><span>Werbung</span><button>Weitere Informationen</button><button id="pause">Pause</button></div>'})
     }
     if (url.hostname==='assets.twitch.tv') {
       body = 'self.onmessage = async e=>postMessage(await (await fetch(e.data)).text())'
@@ -28,6 +28,8 @@ try {
     }
     if (url.hostname==='gql.twitch.tv') {
       requests++
+      const type = route.request().postDataJSON().variables.type
+      if (mode==='fallback' && type!=='mobile_web') return route.fulfill({status:503,headers})
       if (mode==='error') return route.fulfill({status:503,headers})
       body = JSON.stringify({data:{streamPlaybackAccessToken:{signature:'sig',value:'backup'}}})
     } else if (url.hostname==='usher.ttvnw.net') {
@@ -39,7 +41,7 @@ try {
     } else if (url.hostname==='test.playlist.ttvnw.net') {
       const backup = url.pathname.includes('backup')
       const marked = backup ? mode==='ads' : mode!=='normal'
-      body = ['#EXTM3U','#EXT-X-MEDIA-SEQUENCE:'+(backup?80:100),marked?ad:'',
+      body = ['#EXTM3U','#EXT-X-MEDIA-SEQUENCE:'+(backup?80:100),marked?(mode==='fallback'?ad.replace('twitch-stitched-ad','twitch-maf-ad'):ad):'#EXT-X-DATERANGE:CLASS="twitch-trigger"',
         '#EXT-X-PROGRAM-DATE-TIME:2026-01-01T10:00:00Z','#EXTINF:2.0,',backup?'live.ts':'native.ts'].join('\n')
     } else return route.abort()
     return route.fulfill({headers,body})
@@ -47,6 +49,10 @@ try {
   const page = await context.newPage()
   await page.goto('https://www.twitch.tv/example')
   await page.waitForSelector('.stream-display-ad',{state:'hidden',timeout:3000})
+  await page.locator('.video-player span').first().waitFor({state:'hidden',timeout:3500})
+  assert.equal(await page.locator('.video-player button').first().isVisible(),false)
+  assert.equal(await page.locator('#pause').isVisible(),true)
+  assert.equal(await page.locator('video').isVisible(),true)
   await page.evaluate(()=>{
     const code = "importScripts('https://assets.twitch.tv/assets/amazon-ivs-wasmworker.min-test.js')"
     window.player = new Worker(URL.createObjectURL(new Blob([code])))
@@ -67,6 +73,9 @@ try {
   assert.equal(requests,probes)
   mode='normal'
   assert.match(await poll(),/native.ts/)
+  mode='fallback'
+  await read(master)
+  assert.match(await read(media+'native.m3u8?_HLS_msn=3'),/live.ts/)
   for (mode of ['low','audio','ads','error']) {
     await read(master)
     assert.match(await poll(),/native.ts/,mode)

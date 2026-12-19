@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "LumaBlock",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "minimum_chrome_version": "145",
   "description": "Block ads, trackers and intrusive pop-ups with local controls and private statistics.",
   "icons": {
@@ -26,10 +26,8 @@
     "declarativeNetRequestFeedback"
   ],
   "host_permissions": [
-    "https://easylist.to/*",
-    "https://filters.adtidy.org/*",
-    "https://raw.githubusercontent.com/*",
-    "https://big.oisd.nl/*"
+    "http://*/*",
+    "https://*/*"
   ],
   "content_scripts": [
     {
@@ -79,6 +77,43 @@
       ],
       "run_at": "document_start",
       "world": "ISOLATED"
+    },
+    {
+      "matches": [
+        "https://www.youtube.com/*",
+        "https://m.youtube.com/*",
+        "https://youtube.com/*",
+        "https://www.youtube-nocookie.com/*"
+      ],
+      "js": [
+        "content/youtube-player.js"
+      ],
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
+    {
+      "matches": [
+        "https://www.youtube.com/*",
+        "https://m.youtube.com/*",
+        "https://youtube.com/*",
+        "https://www.youtube-nocookie.com/*"
+      ],
+      "js": [
+        "content/youtube.js"
+      ],
+      "run_at": "document_start",
+      "world": "ISOLATED"
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "warning.html"
+      ],
+      "matches": [
+        "http://*/*",
+        "https://*/*"
+      ]
     }
   ]
 }

@@ -1,0 +1,14 @@
+html{color-scheme:light dark}
+body{margin:0;display:grid;place-items:center;min-height:100vh;background:light-dark(#f5f7fa,#0d141e);color:light-dark(#172333,#f4f8fc);font:16px/1.55 "Segoe UI Variable","Segoe UI",sans-serif}
+main{width:min(540px,92vw)}
+header{display:flex;gap:10px;align-items:center;font-size:19px;font-weight:650;margin-bottom:20px}
+section{padding:clamp(22px,5vw,42px);border:1px solid #8393a52e;background:light-dark(white,#151f2c);border-radius:16px;box-shadow:0 12px 40px #071a3109}
+.flag{color:light-dark(#b43e1d,#ffac86);font-weight:650;font-size:14px}
+h1{font-size:clamp(24px,5vw,32px);line-height:1.15;letter-spacing:-.03em;margin:10px 0 20px}
+strong{font:15px Consolas,monospace;overflow-wrap:anywhere;background:#8295a91a;padding:10px 14px;display:block;border-radius:8px}
+p{color:light-dark(#516076,#b4c3d6)}
+button,summary{cursor:pointer;font:inherit;font-weight:600}
+button{border:none;background:light-dark(#007563,#51dfc0);color:light-dark(white,#08252a);padding:11px 20px;border-radius:9px}
+details{margin-top:24px;border-top:1px solid #8393a52e;padding-top:18px;font-size:14px}
+#trust{background:transparent;color:inherit;border:1px solid #8393a575}
+button:disabled{opacity:.55}

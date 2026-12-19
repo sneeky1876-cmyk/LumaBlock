@@ -6,9 +6,11 @@ The Twitch toggle applies to top-level Twitch web, mobile and player pages. Enab
 
 The main-world script recognizes Twitch's Amazon IVS worker bootstrap at document start. It adds a local fetch wrapper to that worker. The isolated script sends the user's enabled state and controls a removable stylesheet. The worker tracks the live channel master playlist and matches individual media playlists to their advertised variants.
 
-A marked break triggers short, parallel requests for Twitch's public site and popout versions. Only a clean live playlist with matching resolution, frame rate and codec strings and at least the advertised bandwidth qualifies. The wrapper checks segment timing, aligns sequence numbers and resolves relative media URLs. It reuses the successful playlist until the original runs clean. Each lookup has a 1.5 second deadline. Failed searches back off for 12 seconds.
+A marked break triggers short, parallel requests for Twitch's public site and popout versions. If both fail, mobile web and embed variants share the remaining deadline. Only a clean live playlist with matching resolution, frame rate and codec strings and at least the advertised bandwidth qualifies. The wrapper checks segment timing, aligns sequence numbers and resolves relative media URLs. It reuses the successful playlist until the original runs clean. Each lookup has a 1.5 second deadline. Failed searches back off for five seconds.
 
 On failure or mismatch the player gets its original response. Video ads can play during a break, especially when every version has ads, the timing differs or Twitch changes its player. The extension leaves the video element, mute and volume controls alone. Twitch's player can still adapt quality. Matching playlist metadata cannot guarantee perceptual quality, sample rate or uninterrupted playback. Separate client-side ad players, VOD, clips and third-party embeds are outside this implementation.
+
+The player hides ad labels, banners and associated calls to action using known selectors and German and English player text.
 
 ## Privacy and counting
 

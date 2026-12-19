@@ -60,7 +60,7 @@ try {
   await probe(tracker,false)
   await probe(custom,true)
   await until(async()=> (await state()).stats.total.trackers===1)
-  assert.deepEqual((await state()).stats.total,{ads:1,extended:0,trackers:1,popups:1,custom:0})
+  assert.deepEqual((await state()).stats.total,{ads:1,scams:0,extended:0,trackers:1,popups:1,custom:0})
   const activeBadge = extensionPage=>extensionPage.evaluate(async()=>{
     const [tab] = await chrome.tabs.query({active:true,currentWindow:true})
     return chrome.action.getBadgeText({tabId:tab.id})
@@ -76,7 +76,7 @@ try {
   console.log('PASS network, cosmetics, popup, exact category counts')
   await ui.click('[href="#protection"]')
   await ui.click('summary')
-  assert.equal(await ui.locator('#sources .row').count(),7)
+  assert.equal(await ui.locator('#sources .row').count(),9)
   const match = url=>worker.evaluate(async url=>{
     const result = await chrome.declarativeNetRequest.testMatchOutcome({
       url,initiator:'https://site.test',type:'xmlhttprequest'
@@ -87,14 +87,19 @@ try {
   assert.deepEqual(await match('https://connect.facebook.net/en_US/sdk.js'),[])
   const extra = await worker.evaluate(async()=>{
     const [rule] = await chrome.declarativeNetRequest.getDynamicRules({ruleIds:[7]})
-    return 'https://'+rule.condition.requestDomains[0]+'/'
+    for (const host of rule.condition.requestDomains.slice(0,100)) {
+      const url = 'https://'+host+'/'
+      const result = await chrome.declarativeNetRequest.testMatchOutcome({url,initiator:'https://site.test',type:'xmlhttprequest'})
+      if (result.matchedRules.some(match=>match.ruleId===7)) return url
+    }
+    throw Error('No independent extended rule found')
   })
   assert.ok((await match(extra)).includes(7))
   await ui.click('[data-toggle=extended]')
   await until(async()=>!(await state()).settings.extended)
   assert.ok(!(await match(extra)).includes(7))
   await set({extended:true})
-  console.log('PASS seven subscriptions, scoped pixel filters and extended toggle')
+  console.log('PASS nine subscriptions, scoped pixel filters and extended toggle')
   await ui.click('[href="#rules"]')
   const add = async (key,value)=>{
     const input=ui.locator('form[data-list='+key+'] input')
