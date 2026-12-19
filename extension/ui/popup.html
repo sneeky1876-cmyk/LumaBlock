@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>LumaBlock</title>
+  <link rel="icon" href="logo.svg">
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="ui.js"></script>
+</head>
+<body class="popup">
+<header class="row">
+  <div class="brand"><img src="logo.svg" width="30" alt="">LumaBlock</div>
+  <button id="options" data-icon="settings" title="Open settings" aria-label="Open settings"></button>
+</header>
+<main>
+  <section class="hero">
+  <div class="rings"><img src="logo.svg" alt=""></div>
+  <span class="eyebrow">Global protection</span>
+  <h1 id="status">Connecting…</h1>
+  <button class="switch" role="switch" aria-label="Global protection" data-toggle="enabled" disabled></button>
+</section>
+  <section class="row card site">
+    <span class="tile" data-icon="globe"></span>
+    <div class="grow">
+      <h2 id="host">Current site</h2>
+      <span class="muted" id="site-status"></span>
+    </div>
+    <button id="site" class="switch" role="switch" aria-label="Protection on this site" disabled></button>
+  </section>
+  <section class="card activity">
+  <div class="row">
+    <h2>Blocked activity</h2>
+    <span class="muted" id="range">Last 7 days</span>
+  </div>
+  <div class="summary"><strong id="sum">–</strong> <span class="muted" id="period">blocked this week</span></div>
+  <div id="chart" aria-label="Daily blocks"></div>
+  <div id="legend"></div>
+</section>
+</main>
+<footer class="row"><span id="lifetime"></span><button id="reload" data-icon="refresh">Reload tab</button></footer>
+<div role="status" id="toast" hidden></div>
+</body>
+</html>
+

@@ -1,0 +1,74 @@
+export const defaults = {
+  enabled:true, ads:true, trackers:true, popups:true, cosmetic:true,
+  autoUpdate:true, theme:'system', allowlist:[], blocked:[]
+}
+
+export function normalize(value) {
+  if (typeof value !== 'string') throw Error('Enter a domain.')
+  const input = value.trim().replace(/\.$/, '')
+  if (!input || /[\s\\/:@?#%[\]]/.test(input)) throw Error('Enter just a domain, such as example.org.')
+  let domain
+  try { domain = new URL('https://' + input).hostname } catch {}
+  if (!domain || domain.length > 253 || (domain !== 'localhost' && !domain.includes('.')) ||
+      !domain.split('.').every(p => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(p)))
+    throw Error('Invalid domain. Use a hostname such as example.org.')
+  return domain
+}
+
+export function applyPatch(settings, patch) {
+  const next = {...settings}
+  for (const [key,value] of Object.entries(patch)) {
+    if (!Object.hasOwn(defaults,key)) throw Error('Unknown setting.')
+    if (Array.isArray(defaults[key])) {
+      if (!Array.isArray(value) || value.length > 2000) throw Error('Limit is 2,000 domains per list.')
+      next[key] = [...new Set(value.map(normalize))]
+    } else {
+      if (key === 'theme' ? !['light','dark','system'].includes(value) : typeof value !== 'boolean')
+        throw Error('Invalid setting.')
+      next[key] = value
+    }
+  }
+  return next
+}
+
+export function exception(host, settings) {
+  return settings.allowlist.find(d => host === d || host.endsWith('.'+d)) || ''
+}
+
+export const categories = {1:'ads',2:'trackers',3:'custom',5:'trackers'}
+export function compile(s, lists) {
+  if (!s.enabled) return []
+  const rules = []
+  function block(id, domains) {
+    if (domains.length) rules.push({id, priority:id, action:{type:'block'},
+      condition:{requestDomains:domains,excludedResourceTypes:['main_frame']}})
+  }
+  if (s.ads) block(1, lists.ads)
+  if (s.trackers) {
+    block(2, lists.trackers)
+    rules.push({id:5,priority:2,action:{type:'block'},condition:{
+      requestDomains:['google-analytics.com','analytics.google.com'],
+      domainType:'thirdParty',excludedResourceTypes:['main_frame']}})
+  }
+  block(3, s.blocked)
+  if (s.allowlist.length) rules.push({id:4,priority:10,action:{type:'allow'},
+    condition:{topDomains:s.allowlist,excludedResourceTypes:['main_frame']}})
+  return rules
+}
+
+export const zero = () => ({ads:0,trackers:0,custom:0,popups:0})
+export const emptyStats = () => ({total:zero(),days:{}})
+export function dateKey(d) {
+  return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')
+}
+export function merge(stats, deltas) {
+  for (const [key,counts] of Object.entries(deltas)) {
+    const day = stats.days[key] ??= zero()
+    for (const name in counts) {
+      day[name] += counts[name]
+      stats.total[name] += counts[name]
+    }
+  }
+  for (const key of Object.keys(stats.days).sort().slice(0,-30)) delete stats.days[key]
+  return stats
+}

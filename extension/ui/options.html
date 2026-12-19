@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>LumaBlock</title>
+  <link rel="icon" href="logo.svg">
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="ui.js"></script>
+</head>
+<body class="options">
+<aside>
+  <div class="brand"><img src="logo.svg" width="30" alt="">LumaBlock</div>
+  <nav>
+    <a href="#overview" data-icon="home">Overview</a>
+    <a href="#protection" data-icon="shield">Protection</a>
+    <a href="#rules" data-icon="globe">Site rules</a>
+    <a href="#preferences" data-icon="settings">Preferences</a>
+  </nav>
+  <div class="version" id="version"></div>
+</aside>
+<main>
+  <div id="overview">
+    <h1>Overview</h1>
+    <section class="hero">
+  <div class="rings"><img src="logo.svg" alt=""></div>
+  <span class="eyebrow">Global protection</span>
+  <h1 id="status">Connecting…</h1>
+  <button class="switch" role="switch" aria-label="Global protection" data-toggle="enabled" disabled></button>
+</section>
+    <section class="card activity">
+  <div class="row">
+    <h2>Blocked activity</h2>
+    <span class="muted" id="range">Last 7 days</span>
+  </div>
+  <div class="summary"><strong id="sum">–</strong> <span class="muted" id="period">blocked this week</span></div>
+  <div id="chart" aria-label="Daily blocks"></div>
+  <div id="legend"></div>
+</section>
+    <section class="row card"><h2>All time</h2><strong id="lifetime"></strong></section>
+  </div>
+  <div id="protection" hidden>
+    <h1>Protection</h1>
+    <section class="card">
+      <h2>Blocking controls</h2>
+      <div class="row setting"><div><h3>Ads</h3><span class="muted">Block requests to advertising domains.</span></div><button class="switch" role="switch" aria-label="Ads" data-toggle="ads" disabled></button></div>
+<div class="row setting"><div><h3>Trackers</h3><span class="muted">Stop requests to known analytics and tracking domains.</span></div><button class="switch" role="switch" aria-label="Trackers" data-toggle="trackers" disabled></button></div>
+<div class="row setting"><div><h3>Pop-ups</h3><span class="muted">Limit unwanted windows opened by websites.</span></div><button class="switch" role="switch" aria-label="Pop-ups" data-toggle="popups" disabled></button></div>
+<div class="row setting"><div><h3>Hide ad spaces</h3><span class="muted">Hide common ad containers on protected pages.</span></div><button class="switch" role="switch" aria-label="Hide ad spaces" data-toggle="cosmetic" disabled></button></div>
+    </section>
+    <section class="card">
+      <div class="row"><h2>Filter lists</h2><button class="secondary" id="update" data-icon="refresh">Update now</button></div>
+      <p id="filters"></p>
+      <p id="updated"></p>
+      <p id="error" hidden></p>
+      <div class="row setting"><div><h3>Automatic updates</h3><span class="muted">Refresh EasyList and EasyPrivacy every four days.</span></div><button class="switch" role="switch" aria-label="Automatic updates" data-toggle="autoUpdate" disabled></button></div>
+    </section>
+  </div>
+  <div id="rules" hidden>
+    <h1>Site rules</h1>
+    <section class="card rule">
+  <h2>Allowlist</h2>
+  <p>Pause protection when visiting these websites. Includes subdomains.</p>
+  <form data-list="allowlist">
+    <input required type="text" placeholder="example.com" aria-label="Allowed domain" autocomplete="off" spellcheck="false">
+    <button class="primary">Add domain</button>
+  </form>
+  <ul id="allowlist"></ul>
+</section>
+<section class="card rule">
+  <h2>Blocked domains</h2>
+  <p>Block subresource requests to these domains from protected pages. Includes subdomains.</p>
+  <form data-list="blocked">
+    <input required type="text" placeholder="example.com" aria-label="Blocked domain" autocomplete="off" spellcheck="false">
+    <button class="primary">Add domain</button>
+  </form>
+  <ul id="blocked"></ul>
+</section>
+  </div>
+  <div id="preferences" hidden>
+    <h1>Preferences</h1>
+    <section class="card row">
+      <label for="theme">Appearance</label>
+      <select id="theme">
+        <option value="system">System</option>
+        <option value="light">Light</option>
+        <option value="dark">Dark</option>
+      </select>
+    </section>
+    <section class="card">
+      <h2>Local statistics</h2>
+      <p>Block counts stay in this browser. You can clear them without changing your rules or preferences.</p>
+      <button id="reset" class="secondary">Clear statistics</button>
+    </section>
+  </div>
+  <p class="hint" id="hint" hidden>Changes save automatically. Reload open pages to apply all changes.</p>
+</main>
+<div role="status" id="toast" hidden></div>
+</body>
+</html>
+
