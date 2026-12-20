@@ -49,7 +49,13 @@ await rename(stage, outDir);
 
 const zipName = `dist/VeltGuard-v${manifest.version}-store.zip`;
 await rm(zipName, { force: true });
-execFileSync('tar', ['-a', '-cf', zipName, '-C', outDir, '.'], { stdio: 'inherit' });
+// Pass top-level entry names (not ".") so manifest.json has no "./" prefix for Chrome Web Store.
+const topEntries = await readdir(outDir);
+execFileSync('tar', ['-a', '-cf', zipName, '-C', outDir, ...topEntries], { stdio: 'inherit' });
+const archiveList = execFileSync('tar', ['-tf', zipName], { encoding: 'utf8' }).split(/\r?\n/).filter(Boolean);
+if (!archiveList.includes('manifest.json')) {
+  throw Error('Store zip is missing root-level manifest.json (without "./" prefix).');
+}
 
 const zipBytes = (await stat(zipName)).size;
 const zipMiB = (zipBytes / 1048576).toFixed(2);
