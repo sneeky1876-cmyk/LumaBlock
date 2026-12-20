@@ -11,6 +11,9 @@ globalThis.fetch = (url,{signal})=>new Promise((resolve,reject)=>{
 })
 const data = await download();
 const target = new URL('../extension/data/domains.json', import.meta.url);
-await writeFile(target, JSON.stringify(data, null, 2) + '\n');
-console.log('Bundled %d ad and %d tracker domains on %s',
-  data.ads.length, data.trackers.length, new Date(data.updated).toISOString());
+await writeFile(target, JSON.stringify(data) + '\n');
+console.log('Bundled %d lists (%d ads, %d trackers, %d extended, %d scams, %d popups, %d annoyances) on %s',
+  Object.keys(data.counts).length, data.ads.length, data.trackers.length,
+  data.extended.length, data.scams.length, data.popupHosts.length,
+  (data.annoyances?.length || 0) + (data.annoyancesThird?.length || 0),
+  new Date(data.updated).toISOString());

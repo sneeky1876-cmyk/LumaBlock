@@ -1,6 +1,6 @@
-const host = location.hash.slice(1)
+const host = location.hash.slice(1).toLowerCase().replace(/\.$/, '')
 const trust = document.getElementById('trust')
-const valid = /^[a-z0-9.-]+$/.test(host)
+const valid = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/.test(host)
 document.getElementById('host').textContent = valid ? host : 'Unknown domain'
 document.getElementById('back').onclick = ()=>{
   if (history.length>1) history.back()

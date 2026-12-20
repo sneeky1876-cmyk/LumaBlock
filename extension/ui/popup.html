@@ -22,13 +22,25 @@
       </div>
       <button class="switch" role="switch" aria-label="Global protection" data-toggle="enabled" disabled></button>
     </section>
-    <section class="row site card">
-      <div class="tile" data-icon="globe"></div>
-      <div class="grow">
-        <h2 id="host">Current site</h2>
-        <span class="muted" id="site-status"></span>
+    <section class="site card">
+      <div class="row">
+        <div class="tile" data-icon="globe"></div>
+        <div class="grow">
+          <h2 id="host">Current site</h2>
+          <span class="muted" id="site-status"></span>
+        </div>
+        <button id="site" class="switch" role="switch" aria-label="Protection on this site" disabled></button>
       </div>
-      <button id="site" class="switch" role="switch" aria-label="Protection on this site" disabled></button>
+      <div class="site-actions">
+        <button id="temp-pause" class="secondary small-btn" disabled>Pause 15m</button>
+        <button id="pick" class="secondary small-btn" disabled>Pick element</button>
+      </div>
+    </section>
+    <section class="card" id="log-card" hidden>
+      <details id="log-box">
+        <summary id="log-summary">Blocked on this tab</summary>
+        <ul id="tab-log"></ul>
+      </details>
     </section>
     <section class="card activity">
       <div class="plot">

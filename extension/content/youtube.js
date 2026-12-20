@@ -9,12 +9,32 @@
       display: none !important;
     }
   `)
+  const shortsSheet = new CSSStyleSheet()
+  shortsSheet.replaceSync(`
+    ytd-reel-shelf-renderer, ytd-rich-shelf-renderer[is-shorts], ytm-reel-shelf-renderer {
+      display: none !important;
+    }
+  `)
+  const cleanSheet = new CSSStyleSheet()
+  cleanSheet.replaceSync(`
+    .ytp-ce-element, ytd-merch-shelf-renderer, ytd-ticket-shelf-renderer {
+      display: none !important;
+    }
+  `)
+  function toggleSheet(styles, sheet, on) {
+    const index = styles.indexOf(sheet)
+    if (on && index < 0) styles.push(sheet)
+    if (!on && index >= 0) styles.splice(index, 1)
+  }
   const selector = '#movie_player, .html5-video-player'
   const skipButtons = [
     '.ytp-skip-ad-button','.ytp-ad-skip-button','.ytp-ad-skip-button-modern',
     '.ytp-ad-skip-button-slot button','.ytp-ad-skip-button-container button'
   ].join(',')
   let enabled = false
+  let sponsorBlockEnabled = false
+  let sponsorVideoId
+  let sponsorSegments = []
   let revision = 0
   let player
   let attempted = false
@@ -107,8 +127,52 @@
       attributeFilter:['class','disabled','aria-disabled','hidden']} :
       {attributes:true,attributeFilter:['class']})
   }
+  async function loadSponsorSegments() {
+    if (!sponsorBlockEnabled || location.pathname !== '/watch') {
+      sponsorVideoId = undefined
+      sponsorSegments = []
+      return
+    }
+    const videoId = new URLSearchParams(location.search).get('v')
+    if (!videoId) {
+      sponsorVideoId = undefined
+      sponsorSegments = []
+      return
+    }
+    if (videoId === sponsorVideoId) return
+    sponsorVideoId = videoId
+    sponsorSegments = []
+    try {
+      const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(videoId))
+      const prefix = Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, '0')).join('').slice(0, 4)
+      const categories = encodeURIComponent(JSON.stringify(['sponsor', 'selfpromo']))
+      const response = await fetch(`https://sponsor.ajay.app/api/skipSegments/${prefix}?categories=${categories}`)
+      if (!response.ok || sponsorVideoId !== videoId) return
+      const data = await response.json()
+      if (!Array.isArray(data) || sponsorVideoId !== videoId) return
+      const entry = data.find(item => item && item.videoID === videoId)
+      if (!entry || !Array.isArray(entry.segments)) return
+      sponsorSegments = entry.segments
+        .map(s => s?.segment)
+        .filter(seg => Array.isArray(seg) && Number.isFinite(seg[0]) && Number.isFinite(seg[1]) && seg[1] > seg[0])
+    } catch { /* Fail silently on network errors. */ }
+  }
+  document.addEventListener('timeupdate', event => {
+    if (!sponsorBlockEnabled || !sponsorSegments.length) return
+    const video = event.target
+    if (!(video instanceof HTMLVideoElement) || video.seeking || video.paused) return
+    if (player && player.matches('.ad-showing, .ad-interrupting')) return
+    const t = video.currentTime
+    for (const [start, end] of sponsorSegments) {
+      if (t >= start && t < end - 0.3) {
+        try { video.currentTime = end } catch {}
+        return
+      }
+    }
+  }, true)
   function findPlayer() {
     if (!enabled) return
+    loadSponsorSegments()
     const next = document.getElementById('movie_player') || document.querySelector(selector)
     const currentSelection = location.pathname + '|' + new URLSearchParams(location.search).get('v')
     if (player !== next || selection !== currentSelection) {
@@ -125,16 +189,30 @@
   function notify() {
     window.dispatchEvent(new CustomEvent('lumablock:youtube',{detail:enabled}))
   }
-  function apply(settings={}) {
-    const allowed = settings.allowlist?.some(domain=>location.hostname===domain || location.hostname.endsWith('.'+domain))
-    enabled = !allowed && settings.enabled!==false && settings.ads!==false && settings.youtube!==false
-    notify()
+  let wantAdsSheet = false
+  let wantShortsSheet = false
+  let wantCleanSheet = false
+  function syncSheets() {
     const styles = document.adoptedStyleSheets
-    const index = styles.indexOf(sheets)
-    const hide = enabled && settings.cosmetic!==false
-    if (hide && index<0) styles.push(sheets)
-    if (!hide && index>=0) styles.splice(index,1)
+    toggleSheet(styles, sheets, wantAdsSheet)
+    toggleSheet(styles, shortsSheet, wantShortsSheet)
+    toggleSheet(styles, cleanSheet, wantCleanSheet)
+  }
+  function apply(settings={}, tempAllow=[]) {
+    const host = location.hostname.toLowerCase().replace(/\.$/, '')
+    const now = Date.now()
+    const exemptList = [...(settings.allowlist ?? []), ...tempAllow.filter(e => e && e.until > now).map(e => e.host)]
+    const allowed = exemptList.some(domain=>host===domain || host.endsWith('.'+domain))
+    enabled = !allowed && settings.enabled!==false && settings.ads!==false && settings.youtube!==false
+    sponsorBlockEnabled = enabled && settings.sponsorBlock === true
+    notify()
+    wantAdsSheet = enabled && settings.cosmetic!==false
+    wantShortsSheet = enabled && settings.ytHideShorts === true
+    wantCleanSheet = enabled && settings.ytClean === true
+    syncSheets()
     if (enabled) return findPlayer()
+    sponsorVideoId = undefined
+    sponsorSegments = []
     clearTimeout(timer)
     clearTimeout(pendingCheck)
     pendingCheck = undefined
@@ -144,15 +222,20 @@
   }
   async function load() {
     const current = ++revision
-    const {settings} = await chrome.storage.local.get('settings')
-    if (current===revision) apply(settings)
+    const {settings, tempAllow} = await chrome.storage.local.get(['settings', 'tempAllow'])
+    if (current===revision) apply(settings, tempAllow)
   }
   window.addEventListener('lumablock:youtube-ready',notify)
   for (const event of ['DOMContentLoaded','yt-navigate-finish','yt-player-updated','loadedmetadata','durationchange','canplay','playing'])
-    document.addEventListener(event,findPlayer,true)
-  window.addEventListener('pageshow',event=>{ if (event.persisted && chrome.runtime?.id) load() })
-  chrome.storage.local.onChanged.addListener(({settings})=>{
-    if (settings) { revision++; apply(settings.newValue) }
+    document.addEventListener(event,()=>{ syncSheets(); findPlayer() },true)
+  window.addEventListener('popstate',syncSheets)
+  window.addEventListener('hashchange',syncSheets)
+  window.addEventListener('pageshow',event=>{
+    if (event.persisted && chrome.runtime?.id) load()
+    else syncSheets()
+  })
+  chrome.storage.local.onChanged.addListener(changes=>{
+    if (changes.settings || changes.tempAllow) load()
   })
   load()
 })()

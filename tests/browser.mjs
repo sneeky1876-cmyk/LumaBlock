@@ -68,7 +68,7 @@ try {
   await page.bringToFront()
   await until(async()=>await activeBadge(ui)==='3')
   await ui.bringToFront()
-  assert.equal(await activeBadge(ui),'0')
+  assert.equal(await activeBadge(ui),'')
   await page.bringToFront()
   await page.reload()
   await until(async()=>await activeBadge(ui)==='3')
@@ -76,15 +76,30 @@ try {
   console.log('PASS network, cosmetics, popup, exact category counts')
   await ui.click('[href="#protection"]')
   await ui.click('summary')
-  assert.equal(await ui.locator('#sources .row').count(),9)
-  const match = url=>worker.evaluate(async url=>{
+  assert.equal(await ui.locator('#sources .row').count(),21)
+  const match = (url,initiator='https://site.test')=>worker.evaluate(async([url,initiator])=>{
     const result = await chrome.declarativeNetRequest.testMatchOutcome({
-      url,initiator:'https://site.test',type:'xmlhttprequest'
+      url,initiator,type:'xmlhttprequest'
     })
     return result.matchedRules.map(rule=>rule.ruleId)
-  },url)
+  },[url,initiator])
+  const matchBlocks = (url,initiator='https://site.test')=>worker.evaluate(async([url,initiator])=>{
+    const result = await chrome.declarativeNetRequest.testMatchOutcome({
+      url,initiator,type:'xmlhttprequest'
+    })
+    const ids = result.matchedRules.map(rule=>rule.ruleId)
+    if (!ids.length) return []
+    const rules = await chrome.declarativeNetRequest.getDynamicRules({ruleIds:ids})
+    return rules.filter(r=>r.action.type==='block').map(r=>r.id)
+  },[url,initiator])
   assert.ok((await match('https://connect.facebook.net/en_US/fbevents.js')).length)
-  assert.deepEqual(await match('https://connect.facebook.net/en_US/sdk.js'),[])
+  assert.ok((await match('https://connect.facebook.net/en_US/sdk.js')).includes(20))
+  assert.ok((await matchBlocks('https://redirector.googlevideo.com/videoplayback?id=1')).includes(23))
+  assert.deepEqual(await matchBlocks('https://redirector.googlevideo.com/videoplayback?id=1','https://www.youtube.com'),[])
+  assert.deepEqual(await matchBlocks('https://redirector.googlevideo.com/videoplayback?id=1','https://www.youtube-nocookie.com'),[])
+  await set({socialTrackers:false})
+  assert.ok(!(await match('https://connect.facebook.net/en_US/sdk.js')).includes(20))
+  await set({socialTrackers:true})
   const extra = await worker.evaluate(async()=>{
     const [rule] = await chrome.declarativeNetRequest.getDynamicRules({ruleIds:[7]})
     for (const host of rule.condition.requestDomains.slice(0,100)) {

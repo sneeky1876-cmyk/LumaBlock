@@ -1,5 +1,5 @@
 (() => {
-  const host = location.hostname
+  const host = location.hostname.toLowerCase().replace(/\.$/, '')
   const hideBanner = new CSSStyleSheet()
   hideBanner.replaceSync('.tas-adblock-overlay { display:none !important }')
   const styles = new CSSStyleSheet()
@@ -34,6 +34,7 @@
       const value = node.data.trim()
       if (!value || value.length>350) continue
       const parent = node.parentElement
+      if (!parent) continue
       if (banner.test(value)) hide.add(parent)
       if (cta.test(value)) buttons.push(parent.closest('button,a,[role=button]') || parent)
     }

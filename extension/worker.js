@@ -1,210 +1,982 @@
 import './audio-worker.js'
-import {defaults,applyPatch,compile,exception,categories,merge,zero,dateKey,emptyStats} from './core.js'
-import {bundled,download} from './filters.js'
+import {change,runScripts,scriptsAllowed,validSelector} from './imports.js'
+import {defaults,applyPatch,compile,exception,categories,allRuleIds,merge,zero,dateKey,emptyStats,normalize} from './core.js'
+import {bundled,download,fetchList} from './filters.js'
 
 const {local,session} = chrome.storage
 const dnr = chrome.declarativeNetRequest
 const interval = 86400000
 const alarm = 'check-lists'
+const tempAlarm = 'temp-expire'
+const FLUSH_DELAY = 250
+const NON_DNR_KEYS = new Set([
+  'twitchPreview','twitchBanner','cosmetic','interstitials','strictPopups',
+  'unwrapLinks','autoRejectCookies','nativeAds','ytHideShorts','ytClean',
+  'sponsorBlock','fingerprint','autoUpdate','theme'
+])
+
 let pending = Promise.resolve()
+let verified = false
+let dnrRuleCount = null
+
 function serialize(fn) {
   const operation = pending.then(fn)
-  pending = operation.catch(e => console.warn(e.message))
+  pending = operation.catch(e => console.warn(e?.message || e))
   return operation
 }
 
-async function install(settings, lists) {
-  await dnr.updateDynamicRules({removeRuleIds:[4,...Object.keys(categories).map(Number)],addRules:compile(settings,lists)})
+function isWebUrl(url) {
+  if (typeof url !== 'string' || !/^https?:\/\//i.test(url)) return false
+  try {
+    const u = new URL(url)
+    if (u.hostname === 'chromewebstore.google.com') return false
+    if (u.hostname === 'chrome.google.com' && u.pathname.startsWith('/webstore')) return false
+    return true
+  } catch { return false }
 }
 
-async function encode(lists) {
-  const stream = new Blob([JSON.stringify(lists)]).stream().pipeThrough(new CompressionStream('gzip'))
+function safeStats(stats) {
+  if (stats && typeof stats === 'object' && stats.total && typeof stats.total === 'object' &&
+      stats.days && typeof stats.days === 'object') return stats
+  return emptyStats()
+}
+
+function validLists(data) {
+  return Boolean(data && typeof data === 'object' &&
+    Array.isArray(data.ads) && Array.isArray(data.trackers) && Array.isArray(data.scams))
+}
+
+function filterMetadata(lists, error = '') {
+  return {
+    counts: lists.counts,
+    scams: lists.scams.length,
+    extended: (lists.extended || []).length,
+    annoyances: (lists.annoyances || []).length,
+    updated: lists.updated,
+    ads: lists.ads.length,
+    trackers: lists.trackers.length,
+    error
+  }
+}
+
+function sameStringSet(a = [], b = []) {
+  const setA = new Set(Array.isArray(a) ? a : [])
+  const setB = new Set(Array.isArray(b) ? b : [])
+  if (setA.size !== setB.size) return false
+  for (const x of setA) if (!setB.has(x)) return false
+  return true
+}
+
+function dnrNeedsRepair(existing, settings, activeTempHosts, hasEnabledImports) {
+  if (!settings.enabled) return existing.length !== 0
+  const ids = new Set(existing.map(r => r.id))
+  const expectedExempt = [...new Set([...(settings.allowlist || []), ...activeTempHosts])]
+  const twitchExempt = expectedExempt.some(e => e === 'twitch.tv' || 'twitch.tv'.endsWith('.' + e))
+  const mismatch = (cond, id) => Boolean(cond) !== ids.has(id)
+  if (mismatch(settings.ads, 6)) return true
+  if (mismatch(settings.ads, 200)) return true
+  if (!settings.ads && ids.has(1)) return true
+  if (mismatch(settings.ads && settings.antiAdblock, 16)) return true
+  if (mismatch(settings.ads && settings.antiAdblock, 17)) return true
+  if (mismatch(settings.ads && settings.audio, 400)) return true
+  if (mismatch(settings.ads && settings.twitch && !twitchExempt, 8)) return true
+  if (mismatch(settings.trackers, 5)) return true
+  if (mismatch(settings.trackers, 100)) return true
+  if (!settings.trackers && ids.has(2)) return true
+  if (mismatch(settings.trackers && settings.stripParams, 12)) return true
+  if (mismatch(settings.trackers && settings.beacons, 14)) return true
+  if (mismatch(settings.trackers && settings.trimReferer, 19)) return true
+  if (mismatch(settings.trackers && settings.socialTrackers, 20)) return true
+  if (mismatch(settings.gpc, 18)) return true
+  if (mismatch(settings.httpsUpgrade, 26)) return true
+  if (mismatch(settings.widgets, 15)) return true
+  if (!settings.annoyances && (ids.has(21) || ids.has(22))) return true
+  if (!settings.scams && ids.has(9)) return true
+  if (!settings.popups && ids.has(10)) return true
+  if (!(settings.extended && settings.ads && settings.trackers) && ids.has(7)) return true
+  if (settings.blocked?.length && !ids.has(3)) return true
+  if (existing.length === 0 && (settings.ads || settings.trackers || settings.gpc || settings.widgets ||
+      settings.popups || settings.scams || settings.blocked?.length || hasEnabledImports)) return true
+  const sample = existing.find(r => r.id === 6 || r.id === 5 || r.id === 18 || r.id === 3 || r.id === 200 || r.id === 100)
+  if (sample && !sameStringSet(sample.condition?.excludedTopDomains, expectedExempt)) return true
+  return false
+}
+
+async function readTempAllow() {
+  const {tempAllow = []} = await local.get('tempAllow')
+  const list = Array.isArray(tempAllow) ? tempAllow : []
+  const now = Date.now()
+  const active = list.filter(entry =>
+    entry && typeof entry.host === 'string' && Number.isFinite(entry.until) && entry.until > now
+  )
+  return {active, expired: active.length !== list.length}
+}
+
+async function scheduleTempAlarm(active) {
+  await chrome.alarms.clear(tempAlarm)
+  if (!active.length) return
+  const next = Math.min(...active.map(e => e.until))
+  await chrome.alarms.create(tempAlarm, {when: Math.max(Date.now() + 1000, next)})
+}
+
+function mergeListCosmetics(imports) {
+  const map = {}
+  for (const item of imports) {
+    if (!item.enabled || !item.cosmetics) continue
+    for (const [host, selectors] of Object.entries(item.cosmetics)) {
+      const target = map[host] ??= []
+      for (const s of selectors) if (!target.includes(s)) target.push(s)
+    }
+  }
+  return map
+}
+
+async function install(settings, lists, imports, tempHosts) {
+  let activeHosts = tempHosts
+  if (!activeHosts) {
+    const {active, expired} = await readTempAllow()
+    if (expired) {
+      await local.set({tempAllow: active})
+      await scheduleTempAlarm(active)
+    }
+    activeHosts = active.map(e => e.host)
+  }
+  const rules = compile(settings, lists, imports ?? await importedLists(), activeHosts)
+  const existingIds = (await dnr.getDynamicRules()).map(r => r.id)
+  const removeRuleIds = [...new Set([...allRuleIds, ...existingIds])]
+  await dnr.updateDynamicRules({removeRuleIds, addRules: rules})
+  dnrRuleCount = rules.length
+}
+
+async function encode(data) {
+  const stream = new Blob([JSON.stringify(data)]).stream().pipeThrough(new CompressionStream('gzip'))
   const bytes = new Uint8Array(await new Response(stream).arrayBuffer())
   return bytes.toBase64()
 }
 
-async function currentLists() {
-  const {snapshot} = await local.get('snapshot')
-  if (!snapshot) return bundled()
-  const stream = new Blob([Uint8Array.fromBase64(snapshot)]).stream().pipeThrough(new DecompressionStream('gzip'))
+async function decode(encoded) {
+  if (typeof encoded !== 'string' || !encoded) throw Error('Empty encoded payload.')
+  const stream = new Blob([Uint8Array.fromBase64(encoded)]).stream().pipeThrough(new DecompressionStream('gzip'))
   return new Response(stream).json()
 }
 
-async function commit(settings, lists, replace=false) {
+let listsCache = null
+let listsCacheTime = 0
+const LISTS_CACHE_TTL = 60000
+
+async function currentLists() {
+  if (listsCache && Date.now() - listsCacheTime < LISTS_CACHE_TTL) return listsCache
+  const {snapshot} = await local.get('snapshot')
+  if (snapshot) {
+    try {
+      const decoded = await decode(snapshot)
+      if (validLists(decoded)) {
+        listsCache = decoded
+        listsCacheTime = Date.now()
+        return decoded
+      }
+    } catch (e) {
+      console.warn('Corrupted filter snapshot; recovering from bundled filters:', e?.message || e)
+    }
+  }
+  const seed = await bundled()
+  listsCache = seed
+  listsCacheTime = Date.now()
+  if (snapshot) {
+    try {
+      await local.set({snapshot: await encode(seed), filters: filterMetadata(seed)})
+    } catch (e) {
+      console.warn('Could not persist recovered snapshot:', e?.message || e)
+    }
+  }
+  return seed
+}
+
+async function importedLists() {
+  const {listFiles} = await local.get('listFiles')
+  if (!listFiles) return []
+  try {
+    const decoded = await decode(listFiles)
+    if (Array.isArray(decoded)) return decoded
+  } catch (e) {
+    console.warn('Corrupted imported list storage; resetting to empty:', e?.message || e)
+  }
+  try {
+    await local.set({listFiles: await encode([]), listCosmetics: {}, listInfo: []})
+  } catch (e) {
+    console.warn('Could not reset corrupted listFiles:', e?.message || e)
+  }
+  return []
+}
+
+async function editImports(patch) {
+  const {settings, scripts = []} = await local.get(['settings', 'scripts'])
+  if (patch.kind === 'script') {
+    const next = change(scripts, patch)
+    if (patch.action === 'toggle' && patch.enabled && !await scriptsAllowed())
+      throw Error('Enable Allow User Scripts in the browser extension details, then reload LumaBlock.')
+    await local.set({scripts: next, scriptHosts: next.filter(i => i.enabled).map(i => i.host)})
+    return
+  }
+  if (patch.kind !== 'list') throw Error('Invalid import type.')
+  const previous = await importedLists()
+  const next = change(previous, patch)
+  const listFiles = await encode(next)
+  const listCosmetics = mergeListCosmetics(next)
+  const lists = await currentLists()
+  await install(settings || defaults, lists, next)
+  try {
+    await local.set({listFiles, listCosmetics, listInfo: next.map(({domains, third, allow, paths, cosmetics, ...info}) => info)})
+  } catch (error) {
+    await install(settings || defaults, lists, previous)
+    throw error
+  }
+}
+
+async function applyWebRtcPolicy(settings) {
+  const value = settings.enabled && settings.webrtc !== false ? 'disable_non_proxied_udp' : 'default'
+  await chrome.privacy?.network?.webRTCIPHandlingPolicy?.set({value}).catch(() => {})
+  const blockBeacons = Boolean(settings.enabled && settings.trackers && settings.beacons !== false)
+  await chrome.privacy?.websites?.hyperlinkAuditingEnabled?.set({value: !blockBeacons}).catch(() => {})
+  const blockSandbox = Boolean(settings.enabled && settings.privacySandbox !== false)
+  for (const key of ['topicsEnabled', 'fledgeEnabled', 'adMeasurementEnabled']) {
+    await chrome.privacy?.websites?.[key]?.set({value: !blockSandbox}).catch(() => {})
+  }
+}
+
+async function commit(settings, lists, replace = false, tempHosts, imports) {
   const changes = {settings}
-  if (replace) Object.assign(changes,{snapshot:await encode(lists),filters:{counts:lists.counts,scams:lists.scams.length,extended:lists.extended.length,
-    updated:lists.updated,ads:lists.ads.length,trackers:lists.trackers.length,error:''
-  }})
-  await install(settings,lists)
+  if (replace) {
+    listsCache = lists
+    listsCacheTime = Date.now()
+    Object.assign(changes, {snapshot: await encode(lists), filters: filterMetadata(lists)})
+  }
+  await install(settings, lists, imports, tempHosts)
   try {
     await local.set(changes)
   } catch (error) {
-    const {settings:previous} = await local.get('settings')
-    await install(previous || defaults,await currentLists())
+    const {settings: previous} = await local.get('settings')
+    await install(previous || defaults, await currentLists())
     throw error
   }
-  await chrome.action.setBadgeBackgroundColor({color:settings.enabled?'#007668':'#53616a'})
-  await chrome.action.setBadgeText({text:settings.enabled?'0':'OFF'})
-  const {tabCounts={}} = await session.get('tabCounts')
-  await updateBadges(tabCounts,settings.enabled)
+  await applyWebRtcPolicy(settings)
+  await chrome.action.setBadgeBackgroundColor({color: settings.enabled ? '#0e4f48' : '#475569'})
+  await chrome.action.setBadgeTextColor?.({color: '#f0fdfa'}).catch(() => {})
+  if (!dnr.onRuleMatchedDebug && dnr.setExtensionActionOptions) {
+    await dnr.setExtensionActionOptions({displayActionCountAsBadgeText: settings.enabled}).catch(() => {})
+  }
+  await chrome.action.setBadgeText({text: settings.enabled ? '' : 'OFF'})
+  const {tabCounts = {}} = await session.get('tabCounts')
+  await updateBadges(tabCounts, settings.enabled)
 }
 
-async function updateBadges(tabCounts,enabled,ids=Object.keys(tabCounts)) {
-  await Promise.all(ids.map(async id=>{
+function formatBadge(count) {
+  if (count >= 1_000_000) return '1M'
+  if (count >= 100_000) return '99k'
+  if (count >= 1000) return Math.floor(count / 1000) + 'k'
+  return String(count)
+}
+
+async function updateBadges(tabCounts, enabled, ids = Object.keys(tabCounts)) {
+  await Promise.all(ids.map(async id => {
     const count = tabCounts[id]
     // Null restores the global badge on pause or reset.
-    const text = enabled && count ? (count>9999?'9k+':String(count)) : null
+    const text = enabled && count ? formatBadge(count) : null
     try {
-      await chrome.action.setBadgeText({tabId:Number(id),text})
+      await chrome.action.setBadgeText({tabId: Number(id), text})
     } catch (error) {
       // The tab may have closed while its counts were being saved.
-      if (!error.message.includes('No tab with id')) console.warn(error.message)
+      if (!error?.message?.includes('No tab with id')) console.warn(error?.message || error)
     }
   }))
 }
 
+async function pruneDeadTabSession() {
+  try {
+    const openTabs = await chrome.tabs.query({})
+    const openIds = new Set(openTabs.map(t => String(t.id)))
+    const {tabCounts = {}, tabLogs = {}, globalLog = []} = await session.get(['tabCounts', 'tabLogs', 'globalLog'])
+    let changed = false
+    for (const id of Object.keys(tabCounts)) {
+      if (!openIds.has(id)) { delete tabCounts[id]; changed = true }
+    }
+    for (const id of Object.keys(tabLogs)) {
+      if (!openIds.has(id)) { delete tabLogs[id]; changed = true }
+      else if (Array.isArray(tabLogs[id]) && tabLogs[id].length > 50) {
+        tabLogs[id] = tabLogs[id].slice(0, 50)
+        changed = true
+      }
+    }
+    const nextGlobal = Array.isArray(globalLog) && globalLog.length > 200 ? globalLog.slice(0, 200) : globalLog
+    if (nextGlobal !== globalLog) changed = true
+    if (changed) await session.set({tabCounts, tabLogs, globalLog: nextGlobal})
+  } catch {}
+}
+
 // Chrome clears tab-specific action state when the main document changes.
-chrome.tabs.onUpdated.addListener((id,change)=>{
-  if (change.status!=='complete') return
-  serialize(async()=>{
-    const {tabCounts={}} = await session.get('tabCounts')
+chrome.tabs.onUpdated.addListener((id, change) => {
+  if (change.status !== 'complete') return
+  serialize(async () => {
+    const {tabCounts = {}} = await session.get('tabCounts')
     if (!tabCounts[id]) return
     const {settings} = await local.get('settings')
-    if (settings?.enabled) await updateBadges(tabCounts,true,[id])
+    if (settings?.enabled) await updateBadges(tabCounts, true, [id])
   })
 })
 
-async function initialize() {
-  const {settings,filters} = await local.get(['settings','filters'])
+async function initializeUnlocked() {
+  const {settings, filters, snapshot} = await local.get(['settings', 'filters', 'snapshot'])
   const seed = await bundled()
   let lists = seed
-  if (filters?.scams && filters.updated >= seed.updated) {
-    try { lists = await currentLists() } catch { lists = seed }
+  if (filters?.scams && filters.updated >= seed.updated && snapshot) {
+    try {
+      const cached = await decode(snapshot)
+      const seedSources = Object.keys(seed.bySource || seed.counts || {})
+      const cachedSources = Object.keys(cached?.bySource || {})
+      const hasMatchingSources = cached?.bySource &&
+        cachedSources.length === seedSources.length &&
+        seedSources.every(t => Object.hasOwn(cached.bySource, t))
+      const hasAnnoyances = !Array.isArray(seed.annoyances) || Array.isArray(cached?.annoyances)
+      if (validLists(cached) && hasMatchingSources && hasAnnoyances) lists = cached
+    } catch { lists = seed }
   }
-  await commit({...defaults,...settings},lists,lists===seed)
+  const {active, expired} = await readTempAllow()
+  if (expired) await local.set({tempAllow: active})
+  await scheduleTempAlarm(active)
+  const mergedSettings = {...defaults, ...(settings && typeof settings === 'object' ? settings : {})}
+  await commit(mergedSettings, lists, lists === seed, active.map(e => e.host))
+  await applyWebRtcPolicy(mergedSettings)
   await local.remove('lists')
-  if (!await chrome.alarms.get(alarm)) await chrome.alarms.create(alarm,{periodInMinutes:360})
+  if (!await chrome.alarms.get(alarm)) await chrome.alarms.create(alarm, {periodInMinutes: 360})
+  await pruneDeadTabSession()
+  verified = true
 }
-chrome.runtime.onInstalled.addListener(()=>serialize(initialize))
-chrome.runtime.onStartup.addListener(()=>serialize(initialize).then(check))
+
+async function ensureInitializedUnlocked(forceCheck = false) {
+  if (verified && !forceCheck) return
+  const {settings, filters, listInfo = []} = await local.get(['settings', 'filters', 'listInfo'])
+  if (!settings || typeof settings !== 'object' || !filters || typeof filters.ads !== 'number') {
+    await initializeUnlocked()
+    return
+  }
+  const missingKeys = Object.keys(defaults).some(k => !Object.hasOwn(settings, k))
+  const effectiveSettings = missingKeys ? {...defaults, ...settings} : settings
+  const {active, expired} = await readTempAllow()
+  if (expired) await local.set({tempAllow: active})
+  if (expired || (active.length && !await chrome.alarms.get(tempAlarm))) {
+    await scheduleTempAlarm(active)
+  }
+  const existing = await dnr.getDynamicRules()
+  dnrRuleCount = existing.length
+  const hasEnabledImports = Array.isArray(listInfo) && listInfo.some(i => i?.kind === 'list' && i.enabled)
+  const activeHosts = active.map(e => e.host)
+  if (missingKeys || expired || dnrNeedsRepair(existing, effectiveSettings, activeHosts, hasEnabledImports)) {
+    await commit(effectiveSettings, await currentLists(), false, activeHosts)
+  } else {
+    await applyWebRtcPolicy(effectiveSettings)
+  }
+  if (!await chrome.alarms.get(alarm)) await chrome.alarms.create(alarm, {periodInMinutes: 360})
+  if (!verified) await pruneDeadTabSession()
+  verified = true
+}
+
+function ensureInitialized(forceCheck = false) {
+  if (verified && !forceCheck) return pending
+  return serialize(() => ensureInitializedUnlocked(forceCheck))
+}
+
+chrome.runtime.onInstalled.addListener(() => serialize(initializeUnlocked))
+chrome.runtime.onStartup.addListener(() => serialize(initializeUnlocked).then(check))
+
+async function fetchSubscriptionUpdates() {
+  const current = await importedLists()
+  const subs = current.filter(i => i.url && i.enabled)
+  if (!subs.length) return []
+  const updates = []
+  for (const sub of subs) {
+    try {
+      const text = await fetchList(sub.url, 8 * 1024 * 1024, sub.name)
+      updates.push({id: sub.id, text, error: ''})
+    } catch (error) {
+      updates.push({id: sub.id, text: null, error: error?.message || 'Update failed.'})
+    }
+  }
+  return updates
+}
+
+async function applySubscriptionUpdates(updates) {
+  if (!updates.length) return undefined
+  let updated = await importedLists()
+  let changed = false
+  for (const u of updates) {
+    if (!updated.some(i => i.id === u.id)) continue
+    if (u.text !== null) {
+      try {
+        updated = change(updated, {action: 'refresh', id: u.id, text: u.text})
+        changed = true
+      } catch (error) {
+        updated = updated.map(i => i.id === u.id ? {...i, error: error?.message || 'Invalid list.'} : i)
+        changed = true
+      }
+    } else {
+      updated = updated.map(i => i.id === u.id ? {...i, error: u.error} : i)
+      changed = true
+    }
+  }
+  if (!changed) return undefined
+  const listFiles = await encode(updated)
+  const listCosmetics = mergeListCosmetics(updated)
+  await local.set({listFiles, listCosmetics, listInfo: updated.map(({domains, third, allow, paths, cosmetics, ...info}) => info)})
+  return updated
+}
 
 let refreshing
-function refresh(auto=false) {
-  if (!refreshing) refreshing = download().then(lists=>serialize(async()=>{
-    const {settings} = await local.get('settings')
-    if (!auto || settings.autoUpdate) await commit(settings,lists,true)
-  })).catch(async error=>{
-    const {filters} = await local.get('filters')
-    await local.set({filters:{...filters,error:error.message}})
+function refresh(auto = false) {
+  if (!refreshing) refreshing = (async () => {
+    const [lists, subUpdates] = await Promise.all([
+      download(),
+      fetchSubscriptionUpdates().catch(() => [])
+    ])
+    await serialize(async () => {
+      await ensureInitializedUnlocked()
+      const {settings} = await local.get('settings')
+      if (!auto || settings?.autoUpdate) {
+        const nextImports = await applySubscriptionUpdates(subUpdates).catch(() => undefined)
+        await commit(settings || defaults, lists, true, undefined, nextImports)
+      }
+    })
+  })().catch(async error => {
+    await serialize(async () => {
+      const {filters} = await local.get('filters')
+      if (filters) await local.set({filters: {...filters, error: error?.message || String(error)}})
+    })
     throw error
-  }).finally(()=>{refreshing=null})
+  }).finally(() => { refreshing = null })
   return refreshing
 }
-async function check() {
-  const {settings,filters} = await local.get(['settings','filters'])
-  if (settings?.autoUpdate && Date.now()-filters.updated >= interval)
-    await refresh(true).catch(()=>{})
-}
-chrome.alarms.onAlarm.addListener(a=>{if(a.name===alarm) check()})
 
-let days = {}, tabs = {}, timer
-function record(category,id) {
+async function check() {
+  await ensureInitialized()
+  const {settings, filters} = await local.get(['settings', 'filters'])
+  if (settings?.autoUpdate && filters && Date.now() - filters.updated >= interval)
+    await refresh(true).catch(() => {})
+}
+
+chrome.alarms.onAlarm.addListener(a => {
+  if (a.name === alarm) {
+    check().catch(() => {})
+  } else if (a.name === tempAlarm) {
+    serialize(async () => {
+      await ensureInitializedUnlocked()
+      const {active, expired} = await readTempAllow()
+      if (expired) await local.set({tempAllow: active})
+      await scheduleTempAlarm(active)
+      const {settings} = await local.get('settings')
+      await install(settings || defaults, await currentLists(), undefined, active.map(e => e.host))
+    })
+  }
+})
+
+let days = {}, tabs = {}, tabLogsBatch = {}, globalLogBatch = [], timer
+
+function hasPendingBatch() {
+  return Object.keys(days).length > 0 || Object.keys(tabs).length > 0 ||
+    Object.keys(tabLogsBatch).length > 0 || globalLogBatch.length > 0
+}
+
+function record(category, id, host = '', url = '', ruleId = 0) {
+  const now = Date.now()
   const day = days[dateKey(new Date())] ??= zero()
   day[category]++
-  if (id >= 0) tabs[id] = (tabs[id] || 0)+1
-  timer ??= setTimeout(flush,350)
+  if (id >= 0) {
+    tabs[id] = (tabs[id] || 0) + 1
+    if (host) (tabLogsBatch[id] ??= []).push({host, category, time: now})
+  }
+  if (host || url) globalLogBatch.push({time: now, tabId: id, host, url: url || host, category, ruleId})
+  timer ??= setTimeout(flush, FLUSH_DELAY)
 }
+
 function flush() {
-  timer = undefined
-  const increments = days, counts = tabs
+  if (timer !== undefined) {
+    clearTimeout(timer)
+    timer = undefined
+  }
+  if (!hasPendingBatch()) return Promise.resolve()
+  const increments = days, counts = tabs, logs = tabLogsBatch, globalEntries = globalLogBatch
   days = {}
   tabs = {}
-  return serialize(async()=>{
-    const {stats=emptyStats(),settings} = await local.get(['stats','settings'])
-    const {tabCounts={}} = await session.get('tabCounts')
-    for (const [id,n] of Object.entries(counts)) tabCounts[id] = (tabCounts[id]||0)+n
-    await session.set({tabCounts})
-    await local.set({stats:merge(stats,increments)})
-    if (settings?.enabled) await updateBadges(tabCounts,true,Object.keys(counts))
+  tabLogsBatch = {}
+  globalLogBatch = []
+  return serialize(async () => {
+    const {stats, settings} = await local.get(['stats', 'settings'])
+    const {tabCounts = {}, tabLogs = {}, globalLog = []} = await session.get(['tabCounts', 'tabLogs', 'globalLog'])
+    for (const [id, n] of Object.entries(counts)) tabCounts[id] = (tabCounts[id] || 0) + n
+    for (const [id, entries] of Object.entries(logs)) {
+      const merged = [...entries.reverse(), ...(Array.isArray(tabLogs[id]) ? tabLogs[id] : [])]
+      tabLogs[id] = merged.slice(0, 50)
+    }
+    const baseGlobal = Array.isArray(globalLog) ? globalLog : []
+    const nextGlobal = globalEntries.length ? [...globalEntries.reverse(), ...baseGlobal].slice(0, 200) : baseGlobal
+    await session.set({tabCounts, tabLogs, globalLog: nextGlobal})
+    await local.set({stats: merge(safeStats(stats), increments)})
+    if (settings?.enabled) await updateBadges(tabCounts, true, Object.keys(counts))
   })
 }
-dnr.onRuleMatchedDebug?.addListener(({rule,request})=>{
+
+chrome.runtime.onSuspend?.addListener(() => { flush() })
+
+dnr.onRuleMatchedDebug?.addListener(({rule, request}) => {
   const category = categories[rule.ruleId]
-  if (category) record(category,request.tabId)
+  if (!category) return
+  let host = ''
+  try { host = new URL(request.url).hostname } catch {}
+  record(category, request.tabId, host, request.url, rule.ruleId)
 })
-chrome.tabs.onRemoved.addListener(id=>{
+
+chrome.tabs.onRemoved.addListener(id => {
   delete tabs[id]
-  serialize(async()=>{
-    const {tabCounts={}} = await session.get('tabCounts')
-    if (id in tabCounts) {
-      delete tabCounts[id]
-      await session.set({tabCounts})
-    }
+  delete tabLogsBatch[id]
+  serialize(async () => {
+    const {tabCounts = {}, tabLogs = {}} = await session.get(['tabCounts', 'tabLogs'])
+    let changed = false
+    if (id in tabCounts) { delete tabCounts[id]; changed = true }
+    if (id in tabLogs) { delete tabLogs[id]; changed = true }
+    if (changed) await session.set({tabCounts, tabLogs})
   })
 })
 
-async function handle({type,patch,tabId}) {
-  if (type==='state') {
-    await pending
-    const {settings,filters,stats=emptyStats()} = await local.get(['settings','filters','stats'])
-    if (!settings) throw Error('Initializing protection. Reopen in a moment.')
-    const {tabCounts={}} = await session.get('tabCounts')
-    let host = ''
-    if (Number.isInteger(tabId)) {
-      host = await chrome.tabs.sendMessage(tabId,{type:'hostname'},{frameId:0}).catch(()=>'')
-    }
-    return {settings,filters,stats,host,allowedBy:exception(host,settings),tabCount:tabCounts[tabId]||0}
+async function buildHealth(settings, filters, listInfo, forceDnr = false) {
+  if (forceDnr || dnrRuleCount === null) {
+    const rules = await dnr.getDynamicRules()
+    dnrRuleCount = rules.length
   }
-  if (type==='set') await serialize(async()=>{
+  const counts = filters?.counts || {}
+  const titles = Object.keys(counts)
+  const disabled = new Set(settings?.disabledFilters || [])
+  const activeLists = titles.filter(t => !disabled.has(t)).length
+  const customLists = Array.isArray(listInfo) ? listInfo.filter(i => i?.kind === 'list' && i.enabled).length : 0
+  const totalDomains = (filters?.ads || 0) + (filters?.trackers || 0) + (filters?.extended || 0) +
+    (filters?.scams || 0) + (filters?.annoyances || 0)
+  const storageBytes = await local.getBytesInUse(null).catch(() => 0)
+  const lastUpdated = filters?.updated || 0
+  const lastRefreshError = filters?.error || ''
+  const lastRefreshStatus = lastRefreshError ? 'error' : (lastUpdated ? 'ok' : 'bundled')
+  return {
+    dnrRules: dnrRuleCount,
+    activeLists,
+    totalLists: titles.length,
+    customLists,
+    totalDomains,
+    storageBytes,
+    lastUpdated,
+    lastRefreshStatus,
+    lastRefreshError
+  }
+}
+
+async function handle({type, patch, tabId, host, minutes, selector, data}) {
+  if (type === 'imports') {
+    if (patch) {
+      let preparedPatch = patch
+      if (patch.kind === 'list' && patch.action === 'subscribe') {
+        const parsed = new URL(patch.url)
+        if (parsed.protocol !== 'https:') throw Error('Use an HTTPS URL.')
+        const text = await fetchList(parsed.href, 8 * 1024 * 1024, 'Filter list')
+        const titleLine = text.replace(/^\uFEFF/, '').slice(0, 1024).split(/\r?\n|\r/).find(l => l.startsWith('! Title: '))
+        const name = (titleLine ? titleLine.slice(9).trim() : parsed.hostname + parsed.pathname.split('/').pop()).slice(0, 200) || parsed.hostname
+        preparedPatch = {action: 'add', kind: 'list', name, text, url: parsed.href}
+      }
+      await serialize(async () => {
+        await ensureInitializedUnlocked()
+        await editImports(preparedPatch)
+      })
+    } else {
+      await ensureInitialized()
+    }
+    const {listInfo = [], scripts = []} = await local.get(['listInfo', 'scripts'])
+    return {items: [...listInfo, ...scripts.map(({code, ...info}) => info)], allowed: await scriptsAllowed()}
+  }
+  if (type === 'health') {
+    await ensureInitialized(true)
+    const {settings, filters, listInfo = []} = await local.get(['settings', 'filters', 'listInfo'])
+    const health = await buildHealth(settings || defaults, filters, listInfo, true)
+    return {ok: true, health}
+  }
+  if (type === 'securityCheck') {
+    await ensureInitialized(true)
+    const {settings, filters} = await local.get(['settings', 'filters'])
+    const s = {...defaults, ...(settings || {})}
+    const rules = await dnr.getDynamicRules()
+    dnrRuleCount = rules.length
+    const ruleIds = new Set(rules.map(r => r.id))
+    let webrtcPolicy = 'unknown'
+    try {
+      const res = await chrome.privacy?.network?.webRTCIPHandlingPolicy?.get({})
+      if (res?.value) webrtcPolicy = res.value
+    } catch {}
+    let sandboxDisabled = Boolean(s.enabled && s.privacySandbox !== false)
+    try {
+      const topics = await chrome.privacy?.websites?.topicsEnabled?.get({})
+      if (typeof topics?.value === 'boolean') sandboxDisabled = !topics.value
+    } catch {}
+    const totalSecurityDomains = (filters?.scams || 0) + (filters?.trackers || 0)
+    return {
+      ok: true,
+      checks: {
+        dnrActive: Boolean(s.enabled && rules.length > 0),
+        scamShield: Boolean(s.enabled && s.scams && ruleIds.has(9)),
+        httpsUpgrade: Boolean(s.enabled && s.httpsUpgrade && ruleIds.has(26)),
+        webrtcPolicy,
+        privacySandbox: sandboxDisabled,
+        gpc: Boolean(s.enabled && s.gpc && ruleIds.has(18)),
+        refererTrim: Boolean(s.enabled && s.trackers && s.trimReferer && ruleIds.has(19)),
+        fingerprint: Boolean(s.enabled && s.fingerprint !== false),
+        beacons: Boolean(s.enabled && s.trackers && s.beacons && ruleIds.has(14)),
+        antiAdblock: Boolean(s.enabled && s.ads && s.antiAdblock && (ruleIds.has(16) || ruleIds.has(17))),
+        totalSecurityDomains
+      }
+    }
+  }
+  if (type === 'state') {
+    await ensureInitialized()
+    if (hasPendingBatch()) await flush()
+    let {settings, filters, stats, cosmeticRules = {}, listInfo = []} =
+      await local.get(['settings', 'filters', 'stats', 'cosmeticRules', 'listInfo'])
+    if (!settings || !filters) {
+      await ensureInitialized(true)
+      ;({settings, filters, stats, cosmeticRules = {}, listInfo = []} =
+        await local.get(['settings', 'filters', 'stats', 'cosmeticRules', 'listInfo']))
+    }
+    let {active: activeTemp, expired} = await readTempAllow()
+    if (expired) {
+      activeTemp = await serialize(async () => {
+        const latest = await readTempAllow()
+        if (latest.expired) {
+          await local.set({tempAllow: latest.active})
+          await scheduleTempAlarm(latest.active)
+          const {settings: currentSettings} = await local.get('settings')
+          await install(currentSettings || defaults, await currentLists(), undefined, latest.active.map(e => e.host))
+        }
+        return latest.active
+      })
+    }
+    const {tabCounts = {}, tabLogs = {}} = await session.get(['tabCounts', 'tabLogs'])
+    let currentHost = ''
+    if (Number.isInteger(tabId)) {
+      const reply = await chrome.tabs.sendMessage(tabId, {type: 'hostname'}, {frameId: 0}).catch(() => '')
+      if (typeof reply === 'string' && reply) currentHost = reply
+      if (!currentHost) {
+        const tab = await chrome.tabs.get(tabId).catch(() => null)
+        if (tab && isWebUrl(tab.url)) {
+          try { currentHost = normalize(new URL(tab.url).hostname) } catch {}
+        }
+      }
+    }
+    const tempEntry = currentHost ? activeTemp.find(e => currentHost === e.host || currentHost.endsWith('.' + e.host)) : null
+    const health = await buildHealth(settings, filters, listInfo, false)
+    return {
+      settings, filters, stats: safeStats(stats), cosmeticRules, host: currentHost,
+      allowedBy: exception(currentHost, settings),
+      tempUntil: tempEntry?.until || 0, tempHost: tempEntry?.host || '',
+      tabCount: tabCounts[tabId] || 0, tabLog: tabLogs[tabId] || [],
+      health
+    }
+  }
+  if (type === 'set') {
+    if (!patch || typeof patch !== 'object' || Array.isArray(patch)) throw Error('Invalid setting.')
+    await serialize(async () => {
+      await ensureInitializedUnlocked()
+      const {settings} = await local.get('settings')
+      const next = applyPatch(settings || defaults, patch)
+      if (Object.keys(patch).some(k => !NON_DNR_KEYS.has(k) || k === 'httpsUpgrade' || k === 'blockAbTests' || k === 'webrtc' || k === 'privacySandbox'))
+        await commit(next, await currentLists())
+      else await local.set({settings: next})
+    })
+  }
+  else if (type === 'tempPause') await serialize(async () => {
+    await ensureInitializedUnlocked()
+    const target = normalize(host)
+    const duration = Math.min(Math.max(Number(minutes) || 15, 1), 1440) * 60000
+    const {active} = await readTempAllow()
+    const nextActive = active.filter(e => e.host !== target)
+    nextActive.push({host: target, until: Date.now() + duration})
+    await local.set({tempAllow: nextActive})
+    await scheduleTempAlarm(nextActive)
     const {settings} = await local.get('settings')
-    const next = applyPatch(settings,patch)
-    if (Object.keys(patch).some(k=>['enabled','ads','audio','trackers','extended','twitch','popups','trustedSites','scams','blocked','allowlist'].includes(k)))
-      await commit(next,await currentLists())
-    else await local.set({settings:next})
+    await install(settings || defaults, await currentLists(), undefined, nextActive.map(e => e.host))
   })
-  else if (type==='update') await refresh()
-  else if (type==='reset') {
-    clearTimeout(timer)
-    timer = undefined
+  else if (type === 'tempResume') await serialize(async () => {
+    await ensureInitializedUnlocked()
+    const target = normalize(host)
+    const {active} = await readTempAllow()
+    const nextActive = active.filter(e => e.host !== target)
+    await local.set({tempAllow: nextActive})
+    await scheduleTempAlarm(nextActive)
+    const {settings} = await local.get('settings')
+    await install(settings || defaults, await currentLists(), undefined, nextActive.map(e => e.host))
+  })
+  else if (type === 'removeCosmetic') await serialize(async () => {
+    await ensureInitializedUnlocked()
+    const target = normalize(host)
+    const {cosmeticRules = {}} = await local.get('cosmeticRules')
+    if (cosmeticRules[target]) {
+      cosmeticRules[target] = cosmeticRules[target].filter(s => s !== selector)
+      if (!cosmeticRules[target].length) delete cosmeticRules[target]
+      await local.set({cosmeticRules})
+    }
+  })
+  else if (type === 'startPicker') {
+    if (!Number.isInteger(tabId)) throw Error('Open a website to pick an element.')
+    const tab = await chrome.tabs.get(tabId).catch(() => null)
+    if (!tab || (tab.url !== undefined && !isWebUrl(tab.url)))
+      throw Error('Element picker is unavailable on this page.')
+    try {
+      await chrome.scripting.executeScript({target: {tabId}, files: ['content/picker.js']})
+    } catch {
+      throw Error('Element picker is unavailable on this page.')
+    }
+  }
+  else if (type === 'export') {
+    await ensureInitialized()
+    const {settings, cosmeticRules = {}, listInfo = []} = await local.get(['settings', 'cosmeticRules', 'listInfo'])
+    const subscriptions = (Array.isArray(listInfo) ? listInfo : [])
+      .filter(i => i && i.kind === 'list' && typeof i.url === 'string' && /^https:\/\//i.test(i.url))
+      .map(({url, name, enabled}) => ({url, name: String(name || ''), enabled: Boolean(enabled)}))
+    return {
+      ok: true,
+      backup: {
+        version: 2,
+        exported: Date.now(),
+        settings: {...defaults, ...(settings || {})},
+        cosmeticRules,
+        subscriptions
+      }
+    }
+  }
+  else if (type === 'importBackup') {
+    if (!data || typeof data !== 'object' || !data.settings || typeof data.settings !== 'object' || Array.isArray(data.settings))
+      throw Error('Invalid backup file.')
+    const filteredSettings = {}
+    for (const [k, v] of Object.entries(data.settings)) {
+      if (Object.hasOwn(defaults, k)) filteredSettings[k] = v
+    }
+    const next = applyPatch(defaults, filteredSettings)
+    const nextCosmetics = {}
+    if (data.cosmeticRules && typeof data.cosmeticRules === 'object' && !Array.isArray(data.cosmeticRules)) {
+      let total = 0
+      for (const [h, list] of Object.entries(data.cosmeticRules)) {
+        if (!Array.isArray(list)) continue
+        let norm
+        try { norm = normalize(h) } catch { continue }
+        const valid = [...new Set(list.filter(validSelector).map(s => s.trim()))].slice(0, 200)
+        if (valid.length && total + valid.length <= 2000) {
+          nextCosmetics[norm] = valid
+          total += valid.length
+        }
+      }
+    }
+    const subSpecs = []
+    const seenUrls = new Set()
+    if (Array.isArray(data.subscriptions)) {
+      for (const entry of data.subscriptions.slice(0, 50)) {
+        if (!entry || typeof entry !== 'object' || typeof entry.url !== 'string') continue
+        let parsed
+        try { parsed = new URL(entry.url.trim()) } catch { continue }
+        if (parsed.protocol !== 'https:' || seenUrls.has(parsed.href)) continue
+        seenUrls.add(parsed.href)
+        const fallbackName = (typeof entry.name === 'string' && entry.name.trim())
+          ? entry.name.trim().slice(0, 200)
+          : (parsed.hostname + (parsed.pathname.split('/').pop() || '')).slice(0, 200) || parsed.hostname
+        subSpecs.push({url: parsed.href, name: fallbackName, enabled: Boolean(entry.enabled)})
+      }
+    }
+    await ensureInitialized()
+    const existingImports = subSpecs.length ? await importedLists() : []
+    const existingByUrl = new Map(existingImports.filter(i => i.url).map(i => [i.url, i]))
+    const fetchedSubs = []
+    for (const spec of subSpecs) {
+      if (existingByUrl.has(spec.url)) {
+        fetchedSubs.push({...spec, existing: true})
+        continue
+      }
+      try {
+        const text = await fetchList(spec.url, 8 * 1024 * 1024, spec.name)
+        const titleLine = text.replace(/^\uFEFF/, '').slice(0, 1024).split(/\r?\n|\r/).find(l => l.startsWith('! Title: '))
+        const resolvedName = (spec.name || (titleLine ? titleLine.slice(9).trim() : '') || spec.url).slice(0, 200)
+        fetchedSubs.push({...spec, name: resolvedName, text, error: ''})
+      } catch (err) {
+        fetchedSubs.push({...spec, text: null, error: err?.message || 'Could not fetch subscription.'})
+      }
+    }
+    await serialize(async () => {
+      await ensureInitializedUnlocked()
+      let nextImports
+      let importStorage
+      const lists = await currentLists()
+      const {settings: previousSettings} = await local.get('settings')
+      if (fetchedSubs.length) {
+        let updated = await importedLists()
+        for (const sub of fetchedSubs) {
+          const idx = updated.findIndex(i => i.kind === 'list' && i.url === sub.url)
+          if (idx >= 0) {
+            updated = updated.map((item, i) => i === idx ? {...item, name: sub.name || item.name, enabled: sub.enabled} : item)
+          } else if (sub.text !== null) {
+            try {
+              updated = change(updated, {action: 'add', kind: 'list', name: sub.name, text: sub.text, url: sub.url})
+              const added = updated[updated.length - 1]
+              if (added && sub.enabled) updated = change(updated, {action: 'toggle', kind: 'list', id: added.id, enabled: true})
+            } catch (err) {
+              updated = [...updated, {
+                id: crypto.randomUUID(), kind: 'list', name: sub.name, url: sub.url,
+                enabled: sub.enabled, domains: [], third: [], allow: [], paths: [], cosmetics: {},
+                count: 0, skipped: 0, updated: 0, error: err?.message || 'Could not parse subscription.'
+              }]
+            }
+          } else {
+            updated = [...updated, {
+              id: crypto.randomUUID(), kind: 'list', name: sub.name, url: sub.url,
+              enabled: sub.enabled, domains: [], third: [], allow: [], paths: [], cosmetics: {},
+              count: 0, skipped: 0, updated: 0, error: sub.error
+            }]
+          }
+        }
+        nextImports = updated
+        importStorage = {
+          listFiles: await encode(updated),
+          listCosmetics: mergeListCosmetics(updated),
+          listInfo: updated.map(({domains, third, allow, paths, cosmetics, ...info}) => info)
+        }
+      }
+      await commit(next, lists, false, undefined, nextImports)
+      try {
+        await local.set({cosmeticRules: nextCosmetics, ...(importStorage || {})})
+      } catch (error) {
+        await commit(previousSettings || defaults, lists)
+        throw error
+      }
+    })
+  }
+  else if (type === 'logger') {
+    await ensureInitialized()
+    if (hasPendingBatch()) await flush()
+    const {globalLog = []} = await session.get('globalLog')
+    return {ok: true, log: Array.isArray(globalLog) ? globalLog : []}
+  }
+  else if (type === 'clearLog') {
+    globalLogBatch = []
+    await serialize(() => session.set({globalLog: []}))
+  }
+  else if (type === 'update') {
+    await ensureInitialized()
+    await refresh()
+  }
+  else if (type === 'reset') {
+    if (timer !== undefined) {
+      clearTimeout(timer)
+      timer = undefined
+    }
     days = {}
     tabs = {}
-    await serialize(async()=>{
-      const {tabCounts={}} = await session.get('tabCounts')
-      await session.set({tabCounts:{}})
-      await local.set({stats:emptyStats()})
-      await updateBadges(tabCounts,false)
+    tabLogsBatch = {}
+    globalLogBatch = []
+    await serialize(async () => {
+      const {tabCounts = {}} = await session.get('tabCounts')
+      await session.set({tabCounts: {}, tabLogs: {}, globalLog: []})
+      await local.set({stats: emptyStats()})
+      await updateBadges(tabCounts, false)
     })
   } else throw Error('Unknown command.')
-  return {ok:true}
+  return {ok: true}
 }
-chrome.runtime.onMessage.addListener((message,sender,reply)=>{
-  if (sender.url?.startsWith(chrome.runtime.getURL('warning.html')+'#') && message.type==='trust') {
-    serialize(async()=>{
-      const host = new URL(sender.url).hash.slice(1)
-      const {settings} = await local.get('settings')
-      const lists = await currentLists()
-      if (!lists.scams.some(d=>host===d || host.endsWith('.'+d))) throw Error('This address is no longer listed.')
-      const next = applyPatch(settings,{trustedSites:[...settings.trustedSites,host]})
-      await commit(next,lists)
-      return {ok:true}
-    }).then(reply,e=>reply({error:e.message}))
+
+chrome.runtime.onMessage.addListener((message, sender, reply) => {
+  if (!message || typeof message !== 'object') return
+  if (message.type === 'runImports') {
+    runScripts(sender).then(() => reply(true), () => reply(false))
     return true
   }
-  if (sender.tab && sender.frameId===0 && (message.type==='interstitial' ||
-      (message.type==='youtubeBlock' && /^https:\/\/(?:(?:www|m)\.)?youtube(?:-nocookie)?\.com\//.test(sender.url)))) {
-    record('ads',sender.tab.id)
+  if (message.type === 'addCosmetic' && sender.tab && sender.frameId === 0 && /^https?:\/\//.test(sender.url)) {
+    serialize(async () => {
+      await ensureInitializedUnlocked()
+      const host = normalize(new URL(sender.url).hostname)
+      if (!validSelector(message.selector)) throw Error('Invalid selector.')
+      const sel = message.selector.trim()
+      const {cosmeticRules = {}} = await local.get('cosmeticRules')
+      const list = cosmeticRules[host] ??= []
+      if (!list.includes(sel)) {
+        if (list.length >= 200) throw Error('Element rule limit reached for this site.')
+        list.push(sel)
+        await local.set({cosmeticRules})
+      }
+      return {ok: true}
+    }).then(reply, e => reply({error: e?.message || String(e)}))
+    return true
+  }
+  if (sender.url?.startsWith(chrome.runtime.getURL('warning.html') + '#') && message.type === 'trust') {
+    serialize(async () => {
+      await ensureInitializedUnlocked()
+      const host = normalize(new URL(sender.url).hash.slice(1))
+      const {settings} = await local.get('settings')
+      const current = settings || defaults
+      const lists = await currentLists()
+      if (!lists.scams.some(d => host === d || host.endsWith('.' + d))) throw Error('This address is no longer listed.')
+      const next = applyPatch(current, {trustedSites: [...current.trustedSites, host]})
+      await commit(next, lists)
+      return {ok: true}
+    }).then(reply, e => reply({error: e?.message || String(e)}))
+    return true
+  }
+  if (sender.tab && (message.type === 'interstitial' ||
+      (sender.frameId === 0 && message.type === 'youtubeBlock' && /^https:\/\/(?:(?:www|m)\.)?youtube(?:-nocookie)?\.com\//.test(sender.url)))) {
+    let host = ''
+    try { host = new URL(sender.url).hostname } catch {}
+    record('ads', sender.tab.id, host, sender.url)
     return
   }
-  if (message.type==='twitchBlock' && sender.tab && sender.frameId===0 &&
+  if (message.type === 'twitchBlock' && sender.tab && sender.frameId === 0 &&
       /^https:\/\/(?:www\.|m\.|player\.)?twitch\.tv\//.test(sender.url)) {
-    record('ads',sender.tab.id)
+    record('ads', sender.tab.id, 'twitch.tv', sender.url)
     return
   }
-  if (message.type==='popup' && sender.tab && sender.frameId===0) {
-    record('popups',sender.tab.id)
+  if (message.type === 'popup' && sender.tab) {
+    let host = ''
+    try { host = new URL(sender.url).hostname } catch {}
+    record('popups', sender.tab.id, host, sender.url)
     return
   }
   if (!sender.url?.startsWith(chrome.runtime.getURL('ui/'))) return
-  handle(message).then(reply,error=>reply({error:error.message}))
+  handle(message).then(reply, error => reply({error: error?.message || String(error)}))
   return true
+})
+
+chrome.commands?.onCommand.addListener(async command => {
+  try {
+    const [tab] = await chrome.tabs.query({active: true, currentWindow: true})
+    if (!tab || !Number.isInteger(tab.id)) return
+    if (tab.url !== undefined && !isWebUrl(tab.url)) return
+    if (command === 'pick-element') {
+      await chrome.scripting.executeScript({target: {tabId: tab.id}, files: ['content/picker.js']}).catch(() => {})
+    } else if (command === 'toggle-site') {
+      let host = ''
+      if (isWebUrl(tab.url)) {
+        try { host = normalize(new URL(tab.url).hostname) } catch {}
+      }
+      if (!host) {
+        const reply = await chrome.tabs.sendMessage(tab.id, {type: 'hostname'}, {frameId: 0}).catch(() => '')
+        if (typeof reply === 'string' && reply) {
+          try { host = normalize(reply) } catch {}
+        }
+      }
+      if (!host) return
+      await serialize(async () => {
+        await ensureInitializedUnlocked()
+        const {settings} = await local.get('settings')
+        const current = settings || defaults
+        const allowedBy = exception(host, current)
+        const allowlist = allowedBy ? current.allowlist.filter(d => d !== allowedBy) : [...current.allowlist, host]
+        const next = applyPatch(current, {allowlist})
+        await commit(next, await currentLists())
+      })
+    }
+  } catch (e) { console.warn(e?.message || e) }
 })

@@ -118,13 +118,18 @@
   function playerStream() {
     const stack = []
     let quoted = false, escaped = false, name = '', key = ''
-    let hiding = 0, details = null
+    let hiding = 0, hidingSlots = false, hadSlots = false, lastVideoId = '', details = null
     const decoder = new TextDecoder()
     return new TransformStream({
       transform(bytes,controller) {
         let start = hiding ? bytes.length : 0
         for (let i=0;i<bytes.length;i++) {
           const b = bytes[i]
+          if (hidingSlots && b > 32 && b !== 93) {
+            hadSlots = true
+            hidingSlots = false
+            if (lastVideoId) scheduledId = lastVideoId
+          }
           if (details) {
             if (details.length < 65536) details.push(b)
             else details = null
@@ -150,6 +155,7 @@
               if (parent==='player' && fields.includes(key)) {
                 controller.enqueue(bytes.subarray(start,i+1))
                 hiding = stack.length+1
+                if (key==='adSlots') hidingSlots = true
                 start = bytes.length
               }
             } else if (player) scope = 'player'
@@ -163,10 +169,16 @@
           } else if (b===125 || b===93) {
             if (hiding && hiding===stack.length) {
               hiding = 0
+              hidingSlots = false
               start = i
             }
             if (stack.pop()==='details' && details) {
-              try { clean({videoDetails:parse(decoder.decode(Uint8Array.from(details)))}) } catch {}
+              try {
+                const videoDetails = parse(decoder.decode(Uint8Array.from(details)))
+                clean({videoDetails, adSlots: hadSlots ? [1] : undefined})
+                if (videoDetails?.videoId && Number(videoDetails.lengthSeconds)>0 && !videoDetails.isLive)
+                  lastVideoId = videoDetails.videoId
+              } catch {}
               details = null
             }
             key = ''

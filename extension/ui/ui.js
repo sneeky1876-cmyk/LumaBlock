@@ -1,4 +1,5 @@
-import {dateKey, normalize} from '../core.js'
+import {dateKey, normalize, presets} from '../core.js'
+import {sources} from '../filters.js'
 
 const $ = id => document.getElementById(id)
 const popup = document.body.classList.contains('popup')
@@ -8,13 +9,32 @@ const short = new Intl.NumberFormat(undefined, {notation:'compact', maximumFract
 const labels = {ads:'Ads', trackers:'Trackers', popups:'Pop-ups', custom:'Custom', extended:'Extended', scams:'Scams'}
 const keys = Object.keys(labels)
 const sum = counts => keys.reduce((n,k) => n + (counts[k] || 0), 0)
+const filterCategories = {
+  ads: {label:'Ads', cls:'ads', order:0},
+  trackers: {label:'Trackers', cls:'trackers', order:1},
+  extended: {label:'Extended', cls:'extended', order:2},
+  popupHosts: {label:'Pop-ups', cls:'popups', order:3},
+  scams: {label:'Scams', cls:'scams', order:4},
+  annoyances: {label:'Annoyances', cls:'annoyances', order:5}
+}
+const sourceCategory = new Map(sources.map(([title, category], idx) => [title, {category, idx}]))
+function formatBytes(bytes) {
+  if (!Number.isFinite(bytes) || bytes < 0) return '0 B'
+  if (bytes < 1024) return bytes + ' B'
+  if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB'
+  return (bytes / (1024 * 1024)).toFixed(2) + ' MB'
+}
 
 const icons = {
+  upload:'<path d="M12 16V3m-5 5 5-5 5 5M4 15v5h16v-5"/>',
+  list:'<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
   settings:'<circle cx="12" cy="12" r="3"/><path d="M10 2h4l.7 2.6 2.4 1.4 2.6-.6 2 3.4-1.9 2v2.4l1.9 2-2 3.4-2.6-.6-2.4 1.4L14 22h-4l-.7-2.6L6.9 18l-2.6.6-2-3.4 1.9-2v-2.4l-1.9-2 2-3.4 2.6.6 2.4-1.4z"/>',
   globe:'<circle cx="12" cy="12" r="10"/><ellipse cx="12" cy="12" rx="4" ry="10"/><path d="M2 12h20"/>',
   home:'<path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/>',
   shield:'<path d="M12 2 3 6v5q0 7 9 11 9-4 9-11V6Z M8 12l3 3 5-6"/>',
-  refresh:'<path d="M20 5v6h-6M20 11a8 8 0 1 0-1 5"/>'
+  lock:'<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
+  refresh:'<path d="M20 5v6h-6M20 11a8 8 0 1 0-1 5"/>',
+  activity:'<path d="M3 12h4l3-7 4 14 3-7h4"/>'
 }
 for (const el of document.querySelectorAll('[data-icon]')) {
   el.insertAdjacentHTML('afterbegin', `<svg width="19" height="19" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round">${icons[el.dataset.icon]}</svg>`)
@@ -75,7 +95,271 @@ function chart(stats) {
   $('lifetime').textContent = (popup ? short.format(sum(stats.total)) : format(sum(stats.total))) + ' blocked' + (popup?' all time':'')
 }
 
-let tabId, state, timer, request = 0
+let tabId, state, timer, request = 0, loggerEntries = [], disabledInFlight = 0, localDisabled = null
+function renderFilterLists(filters, settings) {
+  if (popup || !filters?.counts) return
+  const list = $('builtin-filters')
+  if (!list) return
+  const disabledSet = new Set(localDisabled ?? settings?.disabledFilters ?? [])
+  const allEntries = Object.entries(filters.counts)
+  const enabledCount = allEntries.filter(([title]) => !disabledSet.has(title)).length
+  $('filter-summary').textContent = enabledCount + ' of ' + allEntries.length + ' enabled'
+  if ($('enable-all-filters')) $('enable-all-filters').disabled = disabledSet.size === 0
+
+  const query = ($('filter-search')?.value || '').trim().toLowerCase()
+  const catFilter = $('filter-category')?.value || 'all'
+  const enriched = allEntries.map(([title, count], fallbackIdx) => {
+    const info = sourceCategory.get(title)
+    const category = info?.category || ''
+    const meta = filterCategories[category] || (category ? {label:category[0].toUpperCase() + category.slice(1), cls:'custom', order:99} : null)
+    return {title, count, category, meta, order:meta?.order ?? 99, idx:info?.idx ?? (1000 + fallbackIdx)}
+  })
+  enriched.sort((a, b) => a.order - b.order || a.idx - b.idx)
+
+  const filtered = enriched.filter(item => {
+    if (catFilter !== 'all' && item.category !== catFilter) return false
+    if (!query) return true
+    return item.title.toLowerCase().includes(query) ||
+      (item.meta?.label || '').toLowerCase().includes(query)
+  })
+
+  list.replaceChildren()
+  if (!filtered.length) {
+    element('li', list, 'No matching filter lists.', 'muted')
+    return
+  }
+  for (const {title, count, meta} of filtered) {
+    const checked = !disabledSet.has(title)
+    const li = element('li', list, '', 'row filter-row')
+    const info = element('div', li, '', 'grow')
+    const titleRow = element('div', info, '', 'filter-title-row')
+    element('h3', titleRow, title)
+    if (meta) element('span', titleRow, meta.label, 'filter-badge ' + meta.cls)
+    element('span', info, format(count) + ' rules', 'muted')
+    const sw = element('button', li, '', 'switch')
+    sw.setAttribute('role', 'switch')
+    sw.setAttribute('aria-label', 'Enable ' + title)
+    sw.setAttribute('aria-checked', String(checked))
+    sw.onclick = () => {
+      if (!state) return
+      const next = new Set(localDisabled ?? state.settings.disabledFilters ?? [])
+      if (next.has(title)) next.delete(title)
+      else next.add(title)
+      localDisabled = [...next]
+      sw.setAttribute('aria-checked', String(!next.has(title)))
+      if ($('enable-all-filters')) $('enable-all-filters').disabled = next.size === 0
+      disabledInFlight++
+      set({disabledFilters: localDisabled}).finally(() => {
+        if (--disabledInFlight === 0) localDisabled = null
+      })
+    }
+  }
+}
+function renderSecurityOverview(settings, filters) {
+  if (popup) return
+  const badge = $('security-status')
+  const summary = $('security-summary')
+  if (!badge || !summary) return
+  const active = Boolean(settings.enabled)
+  const layers = [
+    Boolean(settings.scams),
+    Boolean(settings.httpsUpgrade),
+    settings.webrtc !== false,
+    settings.fingerprint !== false,
+    Boolean(settings.gpc || (settings.trackers && settings.trimReferer)),
+    Boolean(settings.ads && settings.antiAdblock),
+    Boolean(settings.privacySandbox !== false)
+  ]
+  const enabledCount = active ? layers.filter(Boolean).length : 0
+  if ($('kpi-security')) $('kpi-security').textContent = active ? enabledCount + '/' + layers.length : 'Paused'
+  badge.textContent = !active ? 'Paused' : enabledCount === layers.length ? 'Protected' : enabledCount + '/' + layers.length + ' active'
+  badge.className = 'security-pill ' + (!active ? 'off' : enabledCount === layers.length ? 'pass' : 'warn')
+  const totalSec = (filters?.scams || 0) + (filters?.trackers || 0)
+  summary.textContent = !active
+    ? 'Global protection is paused. Enable protection to activate security shields.'
+    : enabledCount + ' of ' + layers.length + ' security layers enabled' +
+      (totalSec > 0 ? ' · ' + format(totalSec) + ' scam & tracker domains guarded' : '')
+}
+function renderSecurityChecks(checks) {
+  const container = $('security-checks')
+  if (!container || !checks) return
+  const webrtcActive = checks.webrtcPolicy === 'disable_non_proxied_udp'
+  const privacyBoth = Boolean(checks.gpc && checks.refererTrim)
+  const privacyAny = Boolean(checks.gpc || checks.refererTrim)
+  const items = [
+    {
+      name: 'Scam & Malware Shield',
+      status: checks.scamShield ? 'pass' : 'off',
+      badge: checks.scamShield ? 'Active' : 'Off',
+      detail: checks.scamShield
+        ? (checks.totalSecurityDomains ? format(checks.totalSecurityDomains) + ' scam & tracker domains guarded' : 'DNR scam redirect active')
+        : 'Scam warning rule inactive'
+    },
+    {
+      name: 'HTTPS Auto-Upgrade',
+      status: checks.httpsUpgrade ? 'pass' : 'off',
+      badge: checks.httpsUpgrade ? 'Active' : 'Off',
+      detail: checks.httpsUpgrade ? 'Port-80 HTTP upgrades to HTTPS (localhost exempt)' : 'HTTPS upgrade rule inactive'
+    },
+    {
+      name: 'WebRTC IP Leak Guard',
+      status: webrtcActive ? 'pass' : 'off',
+      badge: webrtcActive ? 'Active' : 'Off',
+      detail: 'Policy: ' + (checks.webrtcPolicy || 'unknown')
+    },
+    {
+      name: 'Anti-Fingerprinting Shield',
+      status: checks.fingerprint ? 'pass' : 'off',
+      badge: checks.fingerprint ? 'Active' : 'Off',
+      detail: checks.fingerprint ? 'Canvas, WebGL, Audio & Font protection active' : 'Fingerprinting shield disabled'
+    },
+    {
+      name: 'Privacy Headers',
+      status: privacyBoth ? 'pass' : privacyAny ? 'warn' : 'off',
+      badge: privacyBoth ? 'Active' : privacyAny ? 'Partial' : 'Off',
+      detail: 'GPC: ' + (checks.gpc ? 'On' : 'Off') + ' · Referer trim: ' + (checks.refererTrim ? 'On' : 'Off') + ' · Beacons: ' + (checks.beacons ? 'Blocked' : 'Off')
+    },
+    {
+      name: 'Anti-Adblock Stealth',
+      status: checks.antiAdblock ? 'pass' : 'off',
+      badge: checks.antiAdblock ? 'Active' : 'Off',
+      detail: checks.antiAdblock ? 'Local surrogate stubs active' : 'Stealth stubs disabled'
+    },
+    {
+      name: 'Privacy Sandbox Guard',
+      status: checks.privacySandbox ? 'pass' : 'off',
+      badge: checks.privacySandbox ? 'Active' : 'Off',
+      detail: checks.privacySandbox ? 'Ad Topics, FLEDGE & Ad Measurement disabled' : 'Browser ad APIs allowed'
+    }
+  ]
+  container.replaceChildren()
+  for (const item of items) {
+    const row = element('div', container, '', 'security-check-item')
+    const info = element('div', row, '', 'grow')
+    element('div', info, item.name, 'security-check-name')
+    element('span', info, item.detail, 'muted security-check-detail')
+    const pill = element('span', row, item.badge, 'security-pill ' + item.status)
+    pill.dataset.status = item.status
+  }
+  container.hidden = false
+}
+async function runSecurityCheck() {
+  if (popup) return
+  const btn = $('run-security-check')
+  if (btn) btn.disabled = true
+  try {
+    const res = await send({type:'securityCheck'})
+    if (!res?.ok || !res.checks) throw Error(res?.error || 'Could not run security check')
+    renderSecurityChecks(res.checks)
+  } catch (error) {
+    notify(error.message)
+  } finally {
+    if (btn) btn.disabled = false
+  }
+}
+function renderHealth(health, enabled) {
+  if (popup) return
+  const card = $('health-card')
+  const line = $('engine-health')
+  if (!card || !line) return
+  if (!health) {
+    card.hidden = true
+    return
+  }
+  card.hidden = false
+  card.classList.toggle('health-error', health.lastRefreshStatus === 'error')
+  card.classList.toggle('health-paused', !enabled)
+  const parts = []
+  if (Number.isFinite(health.dnrRules)) {
+    parts.push(format(health.dnrRules) + (health.dnrRules === 1 ? ' active DNR rule' : ' active DNR rules'))
+  }
+  if (Number.isFinite(health.activeLists) && Number.isFinite(health.totalLists)) {
+    let listPart = health.activeLists + '/' + health.totalLists + ' lists'
+    if (health.customLists > 0) listPart += ' (+' + health.customLists + ' custom)'
+    parts.push(listPart)
+  }
+  if (Number.isFinite(health.totalDomains) && health.totalDomains > 0) {
+    parts.push(short.format(health.totalDomains) + ' domains')
+  }
+  if (Number.isFinite(health.storageBytes)) {
+    parts.push(formatBytes(health.storageBytes) + ' storage')
+  }
+  if (health.lastRefreshStatus === 'error') parts.push('Refresh error')
+  else if (health.lastRefreshStatus === 'bundled') parts.push('Bundled lists')
+  else if (health.lastRefreshStatus === 'ok') parts.push('Up to date')
+  line.textContent = parts.join(' · ')
+  line.title = health.lastRefreshError || ''
+  if ($('kpi-grid')) {
+    $('kpi-grid').hidden = false
+    $('kpi-rules').textContent = Number.isFinite(health.dnrRules) ? format(health.dnrRules) : '–'
+    $('kpi-domains').textContent = Number.isFinite(health.totalDomains) ? short.format(health.totalDomains) : '–'
+    $('kpi-lists').textContent = Number.isFinite(health.activeLists) ? health.activeLists + ' of ' + health.totalLists + ' lists active' : '–'
+  }
+}
+function renderLogger() {
+  if (popup) return
+  const list = $('logger-list')
+  if (!list) return
+  const query = ($('logger-search')?.value || '').trim().toLowerCase()
+  const catFilter = $('logger-category')?.value || 'all'
+  const filtered = loggerEntries.filter(entry => {
+    if (catFilter !== 'all' && entry.category !== catFilter) return false
+    if (!query) return true
+    return (entry.host || '').toLowerCase().includes(query) ||
+      (entry.url || '').toLowerCase().includes(query) ||
+      (entry.category || '').toLowerCase().includes(query)
+  })
+  $('logger-count').textContent = 'Showing ' + format(filtered.length) + ' of ' + format(loggerEntries.length) + ' entries'
+  list.replaceChildren()
+  if (!filtered.length) {
+    element('li', list, loggerEntries.length ? 'No matching requests.' : 'No blocked requests recorded yet.', 'muted')
+    return
+  }
+  const allowSet = new Set(state?.settings?.allowlist || [])
+  const blockSet = new Set(state?.settings?.blocked || [])
+  for (const entry of filtered) {
+    const li = element('li', list, '', 'logger-row')
+    const timeStr = entry.time ? new Date(entry.time).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit',second:'2-digit'}) : ''
+    element('span', li, timeStr, 'logger-time')
+    element('span', li, labels[entry.category] || entry.category || 'Other', 'logger-badge ' + (entry.category || ''))
+    const target = element('div', li, '', 'logger-target')
+    element('div', target, entry.host || '(unknown)', 'log-host')
+    const urlEl = element('span', target, entry.url || entry.host || '', 'logger-url muted')
+    urlEl.title = entry.url || entry.host || ''
+    const actions = element('div', li, '', 'logger-actions')
+    let normHost = ''
+    try { if (entry.host) normHost = normalize(entry.host) } catch {}
+    if (normHost) {
+      const allowed = allowSet.has(normHost)
+      const blocked = blockSet.has(normHost)
+      const allowBtn = element('button', actions, allowed ? 'Allowed' : 'Allow', 'secondary')
+      allowBtn.disabled = allowed
+      allowBtn.onclick = () => {
+        if (!state) return
+        const nextBlocked = state.settings.blocked.filter(d => d !== normHost)
+        const nextAllow = state.settings.allowlist.includes(normHost) ? state.settings.allowlist : [...state.settings.allowlist, normHost]
+        set({blocked:nextBlocked, allowlist:nextAllow})
+      }
+      const blockBtn = element('button', actions, blocked ? 'Blocked' : 'Block', 'secondary')
+      blockBtn.disabled = blocked
+      blockBtn.onclick = () => {
+        if (!state) return
+        const nextAllow = state.settings.allowlist.filter(d => d !== normHost)
+        const nextBlocked = state.settings.blocked.includes(normHost) ? state.settings.blocked : [...state.settings.blocked, normHost]
+        set({allowlist:nextAllow, blocked:nextBlocked})
+      }
+    }
+  }
+}
+async function loadLogger() {
+  if (popup) return
+  try {
+    const res = await send({type:'logger'})
+    if (res?.error) throw Error(res.error)
+    loggerEntries = Array.isArray(res?.log) ? res.log : []
+    renderLogger()
+  } catch (error) { notify(error.message) }
+}
 function notify(message) {
   $('toast').textContent = message
   $('toast').hidden = false
@@ -88,41 +372,101 @@ async function refresh() {
     const next = await send({type:'state', tabId})
     if (ticket !== request) return
     if (next.error) throw Error(next.error)
-    const {settings, host, allowedBy, tabCount, filters, stats} = next
+    const {settings, host, allowedBy, tempUntil, tempHost, tabCount, tabLog=[], cosmeticRules={}, filters, stats, health} = next
     document.documentElement.dataset.theme = settings.theme
     document.body.classList.toggle('paused', !settings.enabled)
     $('status').textContent = settings.enabled ? 'Active' : 'Paused'
     for (const toggle of document.querySelectorAll('[data-toggle]')) {
-      toggle.setAttribute('aria-checked', settings[toggle.dataset.toggle])
+      toggle.setAttribute('aria-checked', String(Boolean(settings[toggle.dataset.toggle])))
       toggle.disabled = false
+    }
+    if (!popup && presets) {
+      let matchedPreset = ''
+      for (const btn of document.querySelectorAll('[data-preset]')) {
+        const spec = presets[btn.dataset.preset]
+        const active = !!spec && Object.entries(spec).every(([k,v]) => settings[k] === v)
+        btn.setAttribute('aria-pressed', String(active))
+        btn.classList.toggle('active', active)
+        if (active) matchedPreset = btn.textContent.trim()
+      }
+      if ($('preset-status')) {
+        $('preset-status').textContent = matchedPreset || 'Custom'
+        $('preset-status').classList.toggle('custom-preset', !matchedPreset)
+      }
     }
     if (JSON.stringify(state?.stats) !== JSON.stringify(stats)) chart(stats)
     if (popup) {
       $('host').textContent = $('host').title = host || 'Unavailable here'
       $('site').disabled = !settings.enabled || !host
-      $('site').setAttribute('aria-checked', !!host && settings.enabled && !allowedBy)
+      const tempActive = tempUntil > Date.now()
+      const minsLeft = tempActive ? Math.max(1, Math.ceil((tempUntil - Date.now()) / 60000)) : 0
+      $('site').setAttribute('aria-checked', !!host && settings.enabled && !allowedBy && !tempActive)
       $('site-status').textContent = !host ? 'Open or reload a website' :
-        !settings.enabled ? 'Global protection paused' : allowedBy ? 'Paused on ' + allowedBy :
+        !settings.enabled ? 'Global protection paused' :
+        allowedBy ? 'Paused on ' + allowedBy :
+        tempActive ? 'Paused for ' + minsLeft + 'm on ' + tempHost :
         format(tabCount) + ' blocked in this tab'
-    } else {
-      $('today').textContent = new Date().toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric'})
-      $('theme').value = settings.theme
-      $('filters').textContent = format(filters.ads) + ' ad domains · ' + format(filters.trackers) + ' tracker domains'
-      if (filters.counts) {
-        $('filters').textContent += ' · ' + format(filters.extended) + ' extended domains'
-        if (filters.scams!=null) $('filters').textContent += ' · ' + format(filters.scams) + ' scam domains'
-        document.querySelector('summary').textContent = format(Object.keys(filters.counts).length) + ' subscriptions'
-        if (state?.filters.updated !== filters.updated) {
-          $('sources').replaceChildren()
-          for (const [title,count] of Object.entries(filters.counts)) {
-            const row = element('div',$('sources'),title,'row')
-            element('b',row,format(count))
+      $('temp-pause').disabled = !settings.enabled || !host || !!allowedBy
+      $('temp-pause').textContent = tempActive ? 'Resume now' : 'Pause 15m'
+      $('pick').disabled = !settings.enabled || !host || !!allowedBy || tempActive
+      $('log-card').hidden = !tabLog.length
+      if (tabLog.length) {
+        $('log-summary').textContent = 'Blocked on this tab (' + tabLog.length + ')'
+        if (JSON.stringify(state?.tabLog) !== JSON.stringify(tabLog)) {
+          $('tab-log').replaceChildren()
+          const seen = new Map()
+          for (const entry of tabLog) {
+            const key = entry.host + '|' + entry.category
+            seen.set(key, (seen.get(key) || 0) + 1)
+          }
+          for (const [key, count] of seen) {
+            const [blockedHost, cat] = key.split('|')
+            const li = element('li', $('tab-log'), '', 'row log-item')
+            const info = element('div', li, '', 'grow')
+            element('div', info, blockedHost, 'log-host')
+            element('span', info, (labels[cat] || cat) + (count > 1 ? ' × ' + count : ''), 'muted')
+            if (host && blockedHost) {
+              const allowBtn = element('button', li, 'Allow')
+              allowBtn.onclick = () => {
+                if (state.settings.blocked.includes(blockedHost)) {
+                  set({blocked: state.settings.blocked.filter(d => d !== blockedHost)})
+                } else if (!state.settings.allowlist.includes(host)) {
+                  set({allowlist: [...state.settings.allowlist, host]})
+                }
+              }
+            }
           }
         }
       }
-      $('updated').textContent = filters.updated ? 'Last updated ' + new Date(filters.updated).toLocaleString() : 'Using bundled filters'
-      $('error').hidden = !filters.error
-      $('error').textContent = filters.error
+    } else {
+      $('today').textContent = new Date().toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric'})
+      renderHealth(health, settings.enabled)
+      renderSecurityOverview(settings, filters)
+      $('theme').value = settings.theme
+      if (filters) {
+        $('filters').textContent = format(filters.ads || 0) + ' ad domains · ' + format(filters.trackers || 0) + ' tracker domains'
+        if (filters.counts) {
+          $('filters').textContent += ' · ' + format(filters.extended || 0) + ' extended domains'
+          if (filters.scams!=null) $('filters').textContent += ' · ' + format(filters.scams) + ' scam domains'
+          $('sources').previousElementSibling.textContent = format(Object.keys(filters.counts).length) + ' subscriptions'
+          if (state?.filters?.updated !== filters.updated ||
+              JSON.stringify(state?.filters?.counts) !== JSON.stringify(filters.counts)) {
+            $('sources').replaceChildren()
+            for (const [title,count] of Object.entries(filters.counts)) {
+              const row = element('div',$('sources'),title,'row')
+              element('b',row,format(count))
+            }
+          }
+          if (state?.filters?.updated !== filters.updated ||
+              JSON.stringify(state?.filters?.counts) !== JSON.stringify(filters.counts) ||
+              JSON.stringify(settings.disabledFilters) !== JSON.stringify(state?.settings?.disabledFilters)) {
+            renderFilterLists(filters, settings)
+          }
+        }
+        $('updated').textContent = filters.updated ? 'Last updated ' + new Date(filters.updated).toLocaleString() : 'Using bundled filters'
+        $('error').hidden = !filters.error
+        $('error').textContent = filters.error || ''
+      }
       for (const key of ['blocked','allowlist','trustedSites']) {
         if (JSON.stringify(settings[key]) === JSON.stringify(state?.settings[key])) continue
         $(key).replaceChildren()
@@ -133,8 +477,24 @@ async function refresh() {
           remove.onclick = () => set({[key]:state.settings[key].filter(d => d !== domain)})
         }
       }
+      if (JSON.stringify(cosmeticRules) !== JSON.stringify(state?.cosmeticRules)) {
+        $('cosmeticRules').replaceChildren()
+        const entries = Object.entries(cosmeticRules).flatMap(([h,sels]) => sels.map(sel => [h,sel]))
+        if (!entries.length) element('li', $('cosmeticRules'), 'No hidden elements yet.', 'muted')
+        for (const [h, sel] of entries) {
+          const item = element('li', $('cosmeticRules'), '', 'row')
+          const info = element('div', item, '', 'grow')
+          element('div', info, h)
+          element('code', info, sel, 'muted')
+          const remove = element('button', item, 'Remove')
+          remove.onclick = () => mutate({type:'removeCosmetic', host:h, selector:sel}, 'Element rule removed')
+        }
+      }
+      if ($('kpi-blocked')) $('kpi-blocked').textContent = short.format(sum(stats.total))
     }
     state = next
+    if (!popup && location.hash === '#logger') renderLogger()
+    if (!popup && !$('logger').hidden) renderLogger()
   } catch (error) {
     notify(error.message)
   }
@@ -160,11 +520,24 @@ for (const toggle of document.querySelectorAll('[data-toggle]')) {
 if (popup) {
   tabId = (await chrome.tabs.query({active:true,currentWindow:true}))[0]?.id
   $('options').onclick = () => chrome.runtime.openOptionsPage()
-  $('reload').onclick = async () => { await chrome.tabs.reload(tabId); window.close() }
+  $('reload').onclick = async () => { if (tabId != null) await chrome.tabs.reload(tabId); window.close() }
   $('site').onclick = () => {
-    const {host, allowedBy, settings:{allowlist}} = state
+    const {host, allowedBy, tempUntil, tempHost, settings:{allowlist}} = state
+    if (tempUntil > Date.now()) return mutate({type:'tempResume', host:tempHost}, 'Protection resumed. Reload to apply.')
     if (allowedBy && host !== allowedBy && !confirm('Restore protection for ' + allowedBy + ' and its subdomains?')) return
     set({allowlist: allowedBy ? allowlist.filter(d => d !== allowedBy) : [...allowlist, host]})
+  }
+  $('temp-pause').onclick = () => {
+    const {host, tempUntil, tempHost} = state
+    if (tempUntil > Date.now()) mutate({type:'tempResume', host:tempHost}, 'Protection resumed. Reload to apply.')
+    else mutate({type:'tempPause', host, minutes:15}, 'Paused for 15 minutes. Reload this tab to apply.')
+  }
+  $('pick').onclick = async () => {
+    try {
+      const res = await send({type:'startPicker', tabId})
+      if (!res?.ok) throw Error(res?.error || 'Could not start picker')
+      window.close()
+    } catch (error) { notify(error.message) }
   }
 } else {
   const navigate = () => {
@@ -174,23 +547,83 @@ if (popup) {
       link.setAttribute('aria-current', link === active ? 'page' : 'false')
       $(link.hash.slice(1)).hidden = link !== active
     }
-    $('hint').hidden = !['#protection','#rules'].includes(active.hash)
+    $('hint').hidden = !['#protection','#security','#rules'].includes(active.hash)
+    if (active.hash === '#logger') loadLogger()
     window.scrollTo(0,0)
   }
   window.onhashchange = navigate
   navigate()
+  for (const btn of document.querySelectorAll('[data-preset]')) {
+    btn.onclick = () => {
+      const spec = presets?.[btn.dataset.preset]
+      if (!spec) return
+      set(spec)
+    }
+  }
+  if ($('run-security-check')) $('run-security-check').onclick = runSecurityCheck
+  $('logger-refresh').onclick = loadLogger
+  $('logger-clear').onclick = async () => {
+    try {
+      const res = await send({type:'clearLog'})
+      if (!res?.ok) throw Error(res?.error || 'Could not clear log')
+      loggerEntries = []
+      renderLogger()
+      notify('Request log cleared')
+    } catch (error) { notify(error.message) }
+  }
+  $('logger-search').oninput = renderLogger
+  $('logger-category').onchange = renderLogger
   $('version').textContent = 'LumaBlock v' + chrome.runtime.getManifest().version
   $('manage').onclick = () => { location.hash = 'protection' }
   $('theme').onchange = e => set({theme:e.target.value})
   $('reset').onclick = () => {
     if (confirm('Permanently clear your block counts?')) mutate({type:'reset'},'Statistics cleared')
   }
-  $('update').onclick = async () => {
-    $('update').disabled = true
-    await mutate({type:'update'},'Filters updated')
-    $('update').disabled = false
+  $('export').onclick = async () => {
+    try {
+      const res = await send({type:'export'})
+      if (!res?.ok) throw Error(res?.error || 'Could not export settings')
+      const blob = new Blob([JSON.stringify(res.backup, null, 2)], {type:'application/json'})
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = url
+      a.download = 'lumablock-backup.json'
+      a.click()
+      URL.revokeObjectURL(url)
+      notify('Settings exported')
+    } catch (error) { notify(error.message) }
   }
-  for (const form of document.forms) {
+  $('import-backup').onclick = () => $('backup-file').click()
+  $('backup-file').onchange = async e => {
+    const file = e.target.files[0]
+    e.target.value = ''
+    if (!file) return
+    try {
+      const data = JSON.parse(await file.text())
+      await mutate({type:'importBackup', data}, 'Settings restored')
+    } catch (error) { notify(error.message) }
+  }
+  $('update').onclick = $('update-filters').onclick = async () => {
+    $('update').disabled = $('update-filters').disabled = true
+    await mutate({type:'update'},'Filters updated')
+    $('update').disabled = $('update-filters').disabled = false
+  }
+  if ($('enable-all-filters')) {
+    $('enable-all-filters').onclick = () => {
+      localDisabled = []
+      disabledInFlight++
+      mutate({type:'set', patch:{disabledFilters:[]}}, 'All filter lists enabled').finally(() => {
+        if (--disabledInFlight === 0) localDisabled = null
+      })
+    }
+  }
+  if ($('filter-search')) {
+    $('filter-search').oninput = () => state && renderFilterLists(state.filters, state.settings)
+  }
+  if ($('filter-category')) {
+    $('filter-category').onchange = () => state && renderFilterLists(state.filters, state.settings)
+  }
+  for (const form of document.querySelectorAll('form[data-list]')) {
     form.onsubmit = async e => {
       e.preventDefault()
       const key = form.dataset.list

@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "LumaBlock",
-  "version": "0.8.1",
+  "version": "0.17.2",
   "minimum_chrome_version": "145",
   "description": "Block ads, trackers and intrusive pop-ups with local controls and private statistics.",
   "icons": {
@@ -20,17 +20,43 @@
     "type": "module"
   },
   "permissions": [
+    "userScripts",
+    "scripting",
     "storage",
+    "unlimitedStorage",
     "alarms",
     "declarativeNetRequest",
-    "declarativeNetRequestFeedback"
+    "declarativeNetRequestFeedback",
+    "privacy"
   ],
   "host_permissions": [
     "http://*/*",
     "https://*/*"
   ],
   "content_scripts": [
-    {"matches":["https://open.spotify.com/*","https://soundcloud.com/*"],"js":["content/audio.js"],"run_at":"document_start"},
+    {
+      "matches": [
+        "https://open.spotify.com/*"
+      ],
+      "js": [
+        "content/spotify.js"
+      ],
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
+    {"matches":["https://open.spotify.com/*","https://*.soundcloud.com/*","https://*.deezer.com/*","https://*.pandora.com/*"],"js":["content/audio.js"],"run_at":"document_start"},
+    {
+      "matches": [
+        "http://*/*",
+        "https://*/*"
+      ],
+      "js": [
+        "content/fingerprint.js"
+      ],
+      "all_frames": true,
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
     {
       "matches": [
         "http://*/*",
@@ -39,6 +65,8 @@
       "js": [
         "content/popup.js"
       ],
+      "all_frames": true,
+      "match_about_blank": true,
       "run_at": "document_start",
       "world": "MAIN"
     },
@@ -50,6 +78,8 @@
       "js": [
         "content/protection.js"
       ],
+      "all_frames": true,
+      "match_about_blank": true,
       "run_at": "document_start",
       "world": "ISOLATED"
     },
@@ -84,6 +114,7 @@
         "https://www.youtube.com/*",
         "https://m.youtube.com/*",
         "https://youtube.com/*",
+        "https://music.youtube.com/*",
         "https://www.youtube-nocookie.com/*"
       ],
       "js": [
@@ -97,6 +128,7 @@
         "https://www.youtube.com/*",
         "https://m.youtube.com/*",
         "https://youtube.com/*",
+        "https://music.youtube.com/*",
         "https://www.youtube-nocookie.com/*"
       ],
       "js": [
@@ -104,12 +136,56 @@
       ],
       "run_at": "document_start",
       "world": "ISOLATED"
+    },
+    {
+      "matches": [
+        "https://*.reddit.com/*",
+        "https://x.com/*",
+        "https://twitter.com/*",
+        "https://www.linkedin.com/*",
+        "https://www.google.com/*",
+        "https://www.bing.com/*",
+        "https://duckduckgo.com/*"
+      ],
+      "js": [
+        "content/native-ads.js"
+      ],
+      "run_at": "document_idle",
+      "world": "ISOLATED"
+    },
+    {
+      "matches": [
+        "http://*/*",
+        "https://*/*"
+      ],
+      "js": [
+        "content/cookie-reject.js"
+      ],
+      "all_frames": true,
+      "run_at": "document_idle",
+      "world": "ISOLATED"
     }
   ],
+  "commands": {
+    "pick-element": {
+      "suggested_key": {
+        "default": "Alt+Shift+P"
+      },
+      "description": "Pick element to hide"
+    },
+    "toggle-site": {
+      "suggested_key": {
+        "default": "Alt+Shift+X"
+      },
+      "description": "Pause or resume on current site"
+    }
+  },
   "web_accessible_resources": [
     {
       "resources": [
-        "warning.html"
+        "warning.html",
+        "surrogates/noop.js",
+        "surrogates/gpt.js"
       ],
       "matches": [
         "http://*/*",
