@@ -1,5 +1,7 @@
 import {strictLists} from '../strict-lists.js'
+import {regionalLists} from '../regional-lists.js'
 import {normalize} from '../core.js'
+import {t, tFmt} from './i18n.js'
 const $=id=>document.getElementById(id)
 const currentKind=()=>location.hash==='#scripts'?'script':'list'
 function report(text,error=false,kind=currentKind()) {
@@ -9,14 +11,15 @@ function report(text,error=false,kind=currentKind()) {
 }
 function render({items,allowed}) {
   renderStrict(items)
-  items=items.filter(item=>!item.strictId)
+  renderRegional(items)
+  items=items.filter(item=>!item.strictId && !item.regionalId)
   $('script-help').hidden=allowed
   for(const kind of ['script','list']) {
     const group=items.filter(i=>i.kind===kind)
-    $(kind+'-total').textContent=group.filter(i=>i.enabled).length+' of '+group.length+' enabled'
+    $(kind+'-total').textContent=tFmt('{0} of {1} enabled', group.filter(i=>i.enabled).length, group.length)
     $(kind+'-items').replaceChildren()
     if(!group.length && !$(kind+'-status').classList.contains('failed'))
-      report(kind==='list'?'No custom lists added yet.':'No custom scripts added yet.',false,kind)
+      report(kind==='list'?t('No custom lists added yet.'):t('No custom scripts added yet.'),false,kind)
   }
   for(const item of items) {
     const row=document.createElement('li')
@@ -56,9 +59,9 @@ function render({items,allowed}) {
       update({id,kind,action:'toggle',enabled:!item.enabled})
     }
     const remove=document.createElement('button')
-    remove.textContent='Remove'
+    remove.textContent=t('Remove')
     remove.onclick=()=>{
-      if(confirm('Remove '+item.name+' from Veyl?')) update({id,kind,action:'remove'})
+      if(confirm('Remove '+item.name+' from VeltGuard?')) update({id,kind,action:'remove'})
     }
     row.append(info,toggle,remove)
     $(kind+'-items').append(row)
@@ -138,6 +141,7 @@ if($('sub-add')) {
 }
 function refresh(){ if(['#imports','#filter-lists','#scripts'].includes(location.hash) && !document.hidden) update() }
 window.addEventListener('hashchange',refresh)
+window.addEventListener('veltguard:locale',refresh)
 document.addEventListener('visibilitychange',refresh)
 chrome.storage.local.onChanged.addListener(changes=>{
   if(changes.listInfo || changes.scripts) refresh()
@@ -210,7 +214,7 @@ function renderStrict(items) {
     link.href=source.url
     link.rel='noopener noreferrer'
     link.target='_blank'
-    link.textContent='Source'
+    link.textContent=t('Source')
     link.setAttribute('aria-label','View source for '+source.title)
     head.append(label,risk,link)
     const note=document.createElement('span')
@@ -227,6 +231,100 @@ function renderStrict(items) {
     if(focused===source.id) box.focus({preventScroll:true})
   }
   searchStrict()
+}
+
+let regionalBusy = false
+let previousRegionalOpen
+function searchRegional() {
+  const panel=$('regional-panel')
+  if(!panel) return
+  const query=$('filter-search').value.trim().toLowerCase()
+  if(query && previousRegionalOpen===undefined) previousRegionalOpen=panel.open
+  let matches=0
+  for(const row of $('regional-items').children) {
+    row.hidden=!row.dataset.search.includes(query)
+    if(!row.hidden) matches++
+  }
+  panel.hidden=!!query && !matches
+  if(query) panel.open=!!matches
+  else if(previousRegionalOpen!==undefined) {
+    panel.open=previousRegionalOpen
+    previousRegionalOpen=undefined
+  }
+}
+document.addEventListener('filterSearch',searchRegional)
+
+function renderRegional(items) {
+  const root=$('regional-items')
+  if(!root) return
+  const installed=items.filter(i=>i.regionalId && i.enabled)
+  $('regional-total').textContent=installed.length+'/'+regionalLists.length
+  const focused=document.activeElement?.dataset.regional
+  root.replaceChildren()
+  const browserCode = (chrome.i18n?.getUILanguage?.() || navigator.language || '').split(/[-_]/)[0].toUpperCase()
+  const ordered = [...regionalLists].sort((a, b) => Number(b.code === browserCode) - Number(a.code === browserCode))
+  for(const source of ordered) {
+    const item=installed.find(i=>i.regionalId===source.id)
+    const suggested = source.code === browserCode
+    const row=document.createElement('li')
+    row.dataset.search=('regional language '+source.code+' '+source.region+' '+source.title+(suggested?' suggested':'')).toLowerCase()
+    const head=document.createElement('div')
+    head.className='filter-row'
+    const label=document.createElement('label')
+    const box=document.createElement('input')
+    box.type='checkbox'
+    box.dataset.regional=source.id
+    box.checked=!!item
+    box.disabled=regionalBusy
+    box.onchange=async()=>{
+      const enabled=box.checked
+      const status=$('regional-status')
+      regionalBusy=true
+      for(const input of root.querySelectorAll('input')) input.disabled=true
+      status.className=''
+      status.textContent=enabled?'Downloading '+source.title+'…':'Removing '+source.title+'…'
+      try {
+        const result=await chrome.runtime.sendMessage({type:'imports',patch:{kind:'list',action:'regional',regionalId:source.id,enabled}})
+        if(result?.error || !result?.items) throw Error(result?.error || 'Could not change list.')
+        render(result)
+        status.textContent=source.title+(enabled?' enabled.':' removed.')
+      } catch(error) {
+        box.checked=!enabled
+        status.className='failed'
+        status.textContent=error.message
+      } finally {
+        regionalBusy=false
+        for(const input of root.querySelectorAll('input')) input.disabled=false
+      }
+    }
+    const badge=document.createElement('span')
+    badge.className='regional-code'
+    badge.textContent=source.code
+    label.append(box,badge,source.region+' — '+source.title)
+    if (suggested) {
+      const hint=document.createElement('span')
+      hint.className='preset-tag'
+      hint.textContent=t('Suggested')
+      label.append(hint)
+    }
+    const link=document.createElement('a')
+    link.href=source.url
+    link.rel='noopener noreferrer'
+    link.target='_blank'
+    link.textContent=t('Source')
+    link.setAttribute('aria-label','View source for '+source.title)
+    head.append(label,link)
+    row.append(head)
+    if(item) {
+      const info=document.createElement('span')
+      info.className='strict-note'+(item.error?' failed':'')
+      info.textContent=item.count.toLocaleString()+' rules · '+(item.error?'Update failed. '+item.error:'Updated '+new Date(item.updated).toLocaleDateString())
+      row.append(info)
+    }
+    root.append(row)
+    if(focused===source.id) box.focus({preventScroll:true})
+  }
+  searchRegional()
 }
 
 refresh()

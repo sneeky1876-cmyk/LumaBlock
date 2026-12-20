@@ -76,7 +76,7 @@ try {
   console.log('PASS network, cosmetics, popup, exact category counts')
   await ui.click('[href="#protection"]')
   await ui.click('summary')
-  assert.equal(await ui.locator('#sources .row').count(),24)
+  assert.equal(await ui.locator('#sources .row').count(),28)
   const match = (url,initiator='https://site.test')=>worker.evaluate(async([url,initiator])=>{
     const result = await chrome.declarativeNetRequest.testMatchOutcome({
       url,initiator,type:'xmlhttprequest'
@@ -118,7 +118,7 @@ try {
   assert.ok(!(await match(extra)).includes(7))
   await set({disabledFilters:[]})
   assert.ok((await match(extra)).includes(7))
-  console.log('PASS 24 subscriptions, scoped pixel filters and extended toggle')
+  console.log('PASS 28 subscriptions, scoped pixel filters and extended toggle')
   await ui.click('nav [href="#advanced"]')
   await ui.click('[href="#rules"]')
   const add = async (key,value)=>{
@@ -140,7 +140,7 @@ try {
   await ui.click('[data-toggle=enabled]')
   await until(async()=>!(await state()).settings.enabled)
   await page.bringToFront()
-  assert.equal(await activeBadge(ui),'OFF')
+  assert.equal(await activeBadge(ui),'')
   await probe(tracker,true)
   await probe(custom,true)
   await set({enabled:true,ads:false})

@@ -101,22 +101,31 @@
     try { clean(data) } catch { /* Leave immutable objects alone. */ }
     return data
   }
-  window.addEventListener('lumablock:youtube',event=>{
-    enabled = event.detail === true
-    if (enabled) filter(window.ytInitialPlayerResponse)
-    else {
-      cancelRetry()
-      retriedId = undefined
-      scheduled.clear()
-      lengths.clear()
-    }
-  })
+  let ytChannel = ''
+  function connectYt(event) {
+    if (typeof event.detail !== 'string' || !/^[0-9a-f]{32}$/.test(event.detail)) return
+    event.stopImmediatePropagation()
+    window.removeEventListener('lumablock:yt-connect', connectYt, true)
+    ytChannel = event.detail
+    window.addEventListener(ytChannel + ':state', ev => {
+      enabled = ev.detail === true
+      if (enabled) filter(window.ytInitialPlayerResponse)
+      else {
+        cancelRetry()
+        retriedId = undefined
+        scheduled.clear()
+        lengths.clear()
+      }
+    })
+    window.dispatchEvent(new Event(ytChannel + ':connected'))
+  }
+  window.addEventListener('lumablock:yt-connect', connectYt, true)
   // Compare media duration to the selected program, including on SPA navigations.
-  window.addEventListener('lumablock:duration-request',()=>{
+  window.addEventListener('lumablock:duration-request', () => {
     if (!enabled) return
     const id = new URL(location.href).searchParams.get('v')
     const duration = lengths.get(id)
-    if (duration) window.dispatchEvent(new CustomEvent('lumablock:duration',{detail:duration}))
+    if (duration) window.dispatchEvent(new CustomEvent('lumablock:duration', {detail: duration}))
   })
   if (!Object.hasOwn(window,'ytInitialPlayerResponse')) {
     let current

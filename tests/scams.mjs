@@ -1,17 +1,18 @@
 import assert from 'node:assert/strict'
 import {chromium} from 'playwright'
 import {cp,mkdtemp,readFile,writeFile,rm} from 'node:fs/promises'
+import {gunzipSync,gzipSync} from 'node:zlib'
 import {resolve} from 'node:path'
 import {tmpdir} from 'node:os'
 const path = await mkdtemp(resolve(tmpdir(),'luma-warning-'))
 let browser
 try {
   await cp('dist/LumaBlock',path,{recursive:true})
-  const file = resolve(path,'data/domains.json')
-  const data = JSON.parse(await readFile(file,'utf8'))
+  const file = resolve(path,'data/domains.json.gz')
+  const data = JSON.parse(gunzipSync(await readFile(file)))
   assert.ok(data.scams.length>4000)
   data.scams.push('fraud.test')
-  await writeFile(file,JSON.stringify(data))
+  await writeFile(file,gzipSync(JSON.stringify(data)))
   browser = await chromium.launchPersistentContext('',{channel:'chromium',args:[
     '--disable-extensions-except='+path,'--load-extension='+path,'--host-resolver-rules=MAP *.test 127.0.0.1']})
   const worker = browser.serviceWorkers()[0] || await browser.waitForEvent('serviceworker',{timeout:10000})

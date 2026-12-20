@@ -40,9 +40,9 @@ try{
    await ui.screenshot({path:'output/veyl-'+name+'.png',animations:'disabled'})
  }
  await capture('filters')
- assert.equal(await ui.locator('#builtin-filters input').count(),24)
+ assert.equal(await ui.locator('#builtin-filters input').count(),28)
  await ui.click('#expand-groups')
- assert.equal(await ui.locator('#builtin-filters input:visible').count(),24)
+ assert.equal(await ui.locator('#builtin-filters input:visible').count(),28)
  await ui.fill('#filter-search','Germany')
  assert.equal(await ui.locator('#builtin-filters input:visible').count(),1)
  await ui.locator('#builtin-filters input').uncheck()

@@ -1,0 +1,146 @@
+{
+  "extDesc": {
+    "message": "Blockiere Werbung, Tracker und störende Pop-ups mit lokaler Kontrolle und privaten Statistiken."
+  },
+  "navDashboard": {
+    "message": "Übersicht"
+  },
+  "navOverview": {
+    "message": "Überblick"
+  },
+  "navProtection": {
+    "message": "Schutz"
+  },
+  "navSecurity": {
+    "message": "Sicherheit"
+  },
+  "navFiltering": {
+    "message": "Filterung"
+  },
+  "navFilterLists": {
+    "message": "Filterlisten"
+  },
+  "navPicked": {
+    "message": "Ausgewählte Elemente"
+  },
+  "navTools": {
+    "message": "Werkzeuge"
+  },
+  "navAdvanced": {
+    "message": "Erweitert"
+  },
+  "navPreferences": {
+    "message": "Einstellungen"
+  },
+  "globalProtection": {
+    "message": "Globaler Schutz"
+  },
+  "currentSite": {
+    "message": "Aktuelle Seite"
+  },
+  "blockedOnSite": {
+    "message": "Auf dieser Seite blockiert"
+  },
+  "blockedAllTime": {
+    "message": "Insgesamt blockiert"
+  },
+  "pickElement": {
+    "message": "Element auswählen"
+  },
+  "openSettings": {
+    "message": "Einstellungen öffnen"
+  },
+  "allTimeBlocks": {
+    "message": "Blockierungen gesamt"
+  },
+  "activeRules": {
+    "message": "Aktive Regeln"
+  },
+  "listedDomains": {
+    "message": "Gelistete Domains"
+  },
+  "securityLayers": {
+    "message": "Sicherheitsebenen"
+  },
+  "blockingActivity": {
+    "message": "Blockieraktivität"
+  },
+  "byCategory": {
+    "message": "Nach Kategorie"
+  },
+  "manageProtection": {
+    "message": "Schutz verwalten"
+  },
+  "viewRequestLog": {
+    "message": "Anfrageprotokoll"
+  },
+  "protectionPresets": {
+    "message": "Schutz-Profile"
+  },
+  "presetMinimal": {
+    "message": "Minimal"
+  },
+  "presetStandard": {
+    "message": "Standard"
+  },
+  "presetStrict": {
+    "message": "Strikt"
+  },
+  "runSecurityCheck": {
+    "message": "Sicherheitscheck starten"
+  },
+  "securityOverview": {
+    "message": "Sicherheitsübersicht"
+  },
+  "addList": {
+    "message": "Liste hinzufügen"
+  },
+  "updateAll": {
+    "message": "Alle aktualisieren"
+  },
+  "builtinLists": {
+    "message": "Integrierte Listen"
+  },
+  "customLists": {
+    "message": "Eigene Listen"
+  },
+  "regionalListsTitle": {
+    "message": "Regionale & Sprachlisten"
+  },
+  "regionalListsDesc": {
+    "message": "Optionale sprachspezifische Werbe- und Nerv-Filterlisten. Werden erst beim Aktivieren geladen und automatisch aktualisiert."
+  },
+  "advancedListsTitle": {
+    "message": "Erweiterte Listen"
+  },
+  "myFilters": {
+    "message": "Meine Filter"
+  },
+  "applyChanges": {
+    "message": "Änderungen anwenden"
+  },
+  "revert": {
+    "message": "Verwerfen"
+  },
+  "appearance": {
+    "message": "Darstellung"
+  },
+  "languageLabel": {
+    "message": "Sprache"
+  },
+  "languageAuto": {
+    "message": "Automatisch (Browser)"
+  },
+  "backupRestore": {
+    "message": "Sichern & Wiederherstellen"
+  },
+  "exportSettings": {
+    "message": "Einstellungen exportieren"
+  },
+  "importSettings": {
+    "message": "Einstellungen importieren"
+  },
+  "clearStats": {
+    "message": "Statistiken löschen"
+  }
+}

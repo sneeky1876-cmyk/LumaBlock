@@ -120,7 +120,7 @@ try {
    await a.waitForSelector('#lumablock-picker-host',{state:'detached'})
    await delay(350)
    assert.equal(await w.evaluate(()=>frames.at(-1)),'default')
-   assert.equal(await w.evaluate(tabId=>chrome.action.getTitle({tabId}),target.id),'Veyl')
+   assert.equal(await w.evaluate(tabId=>chrome.action.getTitle({tabId}),target.id),'VeltGuard')
  }
  await start()
  await delay(550)

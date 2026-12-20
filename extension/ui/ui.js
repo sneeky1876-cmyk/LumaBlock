@@ -1,5 +1,6 @@
 import {dateKey, normalize, presets, choices, defaults} from '../core.js'
 import {sources} from '../filters.js'
+import {applyLocale, currentLocale, t, tFmt} from './i18n.js'
 
 const $ = id => document.getElementById(id)
 const popup = document.body.classList.contains('popup')
@@ -51,7 +52,33 @@ for(let i=0;i<30;i++) {
   path.setAttribute('d',`M -15 ${144+4*i} C 166 ${160-9*i}, 198 ${-147+10*i}, 322 ${13+5*i} S 475 ${180-8*i}, 526 ${8-4*i}`)
   $('waves').append(path)
 }
+const sunSvg = '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32 1.41-1.41"/></svg>'
+const moonSvg = '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>'
+function isDarkTheme(theme) {
+  return theme === 'dark' || (theme === 'system' && matchMedia('(prefers-color-scheme:dark)').matches)
+}
+function syncThemeQuick(theme) {
+  const btn = $('theme-quick')
+  if (!btn) return
+  const dark = isDarkTheme(theme)
+  btn.innerHTML = dark ? sunSvg : moonSvg
+  btn.setAttribute('aria-pressed', String(dark))
+}
+if ($('theme-quick')) {
+  $('theme-quick').onclick = () => {
+    const dark = isDarkTheme(state?.settings?.theme || 'system')
+    set({theme: dark ? 'light' : 'dark'})
+  }
+}
+
 let renderAdvanced
+let lastLang
+async function syncLocale(language) {
+  const next = language || 'auto'
+  if (next === lastLang) return
+  lastLang = next
+  await applyLocale(next)
+}
 function element(tag, parent, text = '', name = '') {
   const el = document.createElement(tag)
   el.textContent = text
@@ -71,10 +98,10 @@ function chart(stats) {
   const totals = Object.fromEntries(keys.map(k => [k, week.reduce((n,d) => n + (d.counts[k] || 0),0)]))
   function show(counts, date) {
     $('sum').textContent = format(sum(counts))
-    $('period').textContent = date ? 'blocked on ' + date.toLocaleDateString(undefined,{month:'short',day:'numeric'}) : 'blocked in 7 days'
+    $('period').textContent = date ? tFmt('blocked on {0}', date.toLocaleDateString(undefined,{month:'short',day:'numeric'})) : t('blocked in 7 days')
     $('legend').replaceChildren()
     for (const k of keys) {
-      const row = element('div', $('legend'), labels[k], k)
+      const row = element('div', $('legend'), t(labels[k]), k)
       element('b', row, format(counts[k] || 0))
     }
   }
@@ -104,7 +131,7 @@ function renderFilterLists(filters, settings) {
   const disabledSet = new Set(localDisabled ?? settings?.disabledFilters ?? [])
   const allEntries = Object.entries(filters.counts)
   const enabledCount = allEntries.filter(([title]) => !disabledSet.has(title)).length
-  $('filter-summary').textContent = enabledCount + ' of ' + allEntries.length + ' enabled'
+  $('filter-summary').textContent = tFmt('{0} of {1} enabled', enabledCount, allEntries.length)
   if ($('enable-all-filters')) $('enable-all-filters').disabled = disabledSet.size === 0
 
   const query = ($('filter-search')?.value || '').trim().toLowerCase()
@@ -117,7 +144,7 @@ function renderFilterLists(filters, settings) {
     const li = element('li',list,'','filter-group')
     const details = element('details',li)
     details.open = Boolean(query) || openGroups.has(id)
-    const summary = element('summary',details,label)
+    const summary = element('summary',details,t(label))
     element('span',summary,group.filter(([title])=>!disabledSet.has(title)).length+'/'+group.length,'muted')
     details.ontoggle = () => {
       if (!query && details.isConnected) {
@@ -155,12 +182,12 @@ function renderFilterLists(filters, settings) {
       if (focused===title) box.focus({preventScroll:true})
     }
   }
-  if (!list.children.length && $('strict-panel').hidden) element('li',list,'No matching filter lists.','muted')
+  if (!list.children.length && $('strict-panel').hidden && (!$('regional-panel') || $('regional-panel').hidden)) element('li',list,t('No matching filter lists.'),'muted')
   $('expand-groups').hidden=!!query
   updateExpandLabel()
 }
 function updateExpandLabel() {
-  $('expand-groups').textContent=$('builtin-filters').querySelector('details:not([open])')?'Expand all':'Collapse all'
+  $('expand-groups').textContent=$('builtin-filters').querySelector('details:not([open])')?t('Expand all'):t('Collapse all')
 }
 async function saveSelection(disabledFilters) {
   localDisabled=disabledFilters
@@ -190,14 +217,14 @@ function renderSecurityOverview(settings, filters) {
     Boolean(settings.privacySandbox !== false)
   ]
   const enabledCount = active ? layers.filter(Boolean).length : 0
-  if ($('kpi-security')) $('kpi-security').textContent = active ? enabledCount + '/' + layers.length : 'Paused'
-  badge.textContent = !active ? 'Paused' : enabledCount === layers.length ? 'Protected' : enabledCount + '/' + layers.length + ' active'
+  if ($('kpi-security')) $('kpi-security').textContent = active ? enabledCount + '/' + layers.length : t('Paused')
+  badge.textContent = !active ? t('Paused') : enabledCount === layers.length ? t('Protected') : enabledCount + '/' + layers.length + ' ' + t('Active')
   badge.className = 'security-pill ' + (!active ? 'off' : enabledCount === layers.length ? 'pass' : 'warn')
   const totalSec = (filters?.scams || 0) + (filters?.trackers || 0)
   summary.textContent = !active
-    ? 'Global protection is paused. Enable protection to activate security shields.'
-    : enabledCount + ' of ' + layers.length + ' security layers enabled' +
-      (totalSec > 0 ? ' · ' + format(totalSec) + ' scam & tracker domains guarded' : '')
+    ? t('Global protection is paused. Enable protection to activate security shields.')
+    : tFmt('{0} of {1} security layers enabled', enabledCount, layers.length) +
+      (totalSec > 0 ? ' · ' + format(totalSec) : '')
 }
 function renderSecurityChecks(checks) {
   const container = $('security-checks')
@@ -319,12 +346,12 @@ function renderLogger() {
   if (popup) return
   const list = $('logger-list')
   if (!list) return
-  updateLogOptions('logger-site', loggerEntries.map(entry => entry.site || '?'), 'All sites')
-  updateLogOptions('logger-type', loggerEntries.map(entry => entry.resourceType || '?'), 'All resource types')
+  updateLogOptions('logger-site', loggerEntries.map(entry => entry.site || '?'), t('All sites'))
+  updateLogOptions('logger-type', loggerEntries.map(entry => entry.resourceType || '?'), t('All resource types'))
   const query = ($('logger-search')?.value || '').trim().toLowerCase()
   const catFilter = $('logger-category')?.value || 'all'
   const siteFilter = $('logger-site').value, typeFilter = $('logger-type').value
-  const fingerprint = JSON.stringify([loggerEntries, query, catFilter, siteFilter, typeFilter,
+  const fingerprint = JSON.stringify([currentLocale(), loggerEntries, query, catFilter, siteFilter, typeFilter,
     state?.settings.siteRules, state?.settings.logMode, state?.settings.groupRequests, state?.settings.showRequestUrls])
   if (fingerprint === renderedLogger) return
   renderedLogger = fingerprint
@@ -339,10 +366,10 @@ function renderLogger() {
       (entry.resourceType || '').toLowerCase().includes(query) ||
       (entry.category || '').toLowerCase().includes(query) || String(entry.ruleId || '').includes(query)
   })
-  $('logger-count').textContent = 'Showing ' + format(filtered.length) + ' of ' + format(loggerEntries.length) + ' entries'
+  $('logger-count').textContent = tFmt('Showing {0} of {1} entries', format(filtered.length), format(loggerEntries.length))
   list.replaceChildren()
   if (!filtered.length) {
-    element('li', list, state?.settings.logMode === 'counts' ? 'Only counts are saved. Change request history in Preferences to see requests.' : loggerEntries.length ? 'No matching requests.' : 'No blocked requests recorded yet.', 'muted')
+    element('li', list, state?.settings.logMode === 'counts' ? t('Only counts are saved. Change request history in Preferences to see requests.') : loggerEntries.length ? t('No matching requests.') : t('No blocked requests recorded yet.'), 'muted')
     return
   }
   const groups = new Map()
@@ -351,13 +378,13 @@ function renderLogger() {
     if (groups.has(key)) groups.get(key).repeats++
     else groups.set(key, {...entry,repeats:1})
   }
-  $('logger-count').textContent = format(filtered.length) + ' of ' + format(loggerEntries.length) + ' requests' +
-    (groups.size < filtered.length ? ' · ' + format(groups.size) + ' unique' : '')
+  $('logger-count').textContent = tFmt('{0} of {1} requests', format(filtered.length), format(loggerEntries.length)) +
+    (groups.size < filtered.length ? ' · ' + tFmt('{0} unique', format(groups.size)) : '')
   for (const entry of groups.values()) {
     const li = element('li', list, '', 'logger-row')
     const timeStr = entry.time ? new Date(entry.time).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit',second:'2-digit'}) : ''
     element('span', li, timeStr, 'logger-time')
-    element('span', li, labels[entry.category] || entry.category || 'Other', 'logger-badge ' + (entry.category || ''))
+    element('span', li, t(labels[entry.category] || entry.category || 'Other'), 'logger-badge ' + (entry.category || ''))
     const target = element('div', li, '', 'logger-target')
     const name = element('div', target, entry.host || '(unknown)', 'log-host')
     if (entry.repeats > 1) element('span', name, '×' + entry.repeats, 'repeat-count')
@@ -383,7 +410,7 @@ function renderLogger() {
       const mode = exactRule(site, domain)
       for (const next of ['allow','block','inherit']) {
         if (next === 'inherit' && mode === 'inherit') continue
-        const button = element('button', actions, next === 'inherit' ? 'Reset' : ruleModes[next], 'secondary')
+        const button = element('button', actions, next === 'inherit' ? t('Reset') : t(ruleModes[next]), 'secondary')
         button.disabled = mode === next
         button.setAttribute('aria-label', ruleModes[next] + ' ' + domain + ' on ' + site)
         button.onclick = async () => {
@@ -396,6 +423,12 @@ function renderLogger() {
     } else {
       const note = element('span', actions, '—', 'muted')
       note.title = 'Per-site rules require a recorded third-party request and its originating site.'
+    }
+    if (entry.host) {
+      const copyRule = element('button', actions, t('Copy @@'), 'secondary')
+      const ruleText = entry.site ? `@@||${entry.host}^$domain=${entry.site}` : `@@||${entry.host}^`
+      copyRule.title = ruleText
+      copyRule.onclick = () => navigator.clipboard?.writeText(ruleText).then(() => notify('Copied exception rule')).catch(() => {})
     }
   }
 }
@@ -413,7 +446,7 @@ async function loadLogger() {
   finally { loggerLoading = false }
 }
 function notify(message) {
-  $('toast').textContent = message
+  $('toast').textContent = t(message)
   $('toast').hidden = false
   clearTimeout(timer)
   timer = setTimeout(() => $('toast').hidden = true, 4500)
@@ -428,8 +461,8 @@ function renderSiteRules(settings = state?.settings) {
   const rules = settings?.siteRules || []
   const filtered = rules.filter(raw => raw.toLowerCase().includes(query)).sort()
   list.replaceChildren()
-  $('rules-count').textContent = filtered.length + ' of ' + rules.length + ' rules'
-  if (!filtered.length) element('li', list, rules.length ? 'No matching rules.' : 'No per-site third-party rules yet.', 'muted')
+  $('rules-count').textContent = tFmt('{0} of {1} rules', filtered.length, rules.length)
+  if (!filtered.length) element('li', list, rules.length ? t('No matching rules.') : t('No per-site third-party rules yet.'), 'muted')
   for (const raw of filtered) {
     const m = /^([^>:]+)>([^>:]+):(allow|block)$/.exec(raw)
     if (!m) continue
@@ -437,15 +470,15 @@ function renderSiteRules(settings = state?.settings) {
     const item = element('li', list, '', 'row')
     const info = element('div', item, '', 'grow')
     element('div', info, site + ' → ' + target)
-    element('span', info, mode === 'allow' ? 'Allow third-party on site' : 'Block third-party on site', 'muted')
-    const edit = element('button', item, 'Edit')
+    element('span', info, mode === 'allow' ? t('Allow third-party on site') : t('Block third-party on site'), 'muted')
+    const edit = element('button', item, t('Edit'))
     edit.onclick = () => {
       $('rule-site').value = site
       $('rule-target').value = target
       $('rule-action').value = mode
       $('rule-action').focus()
     }
-    const remove = element('button', item, 'Reset')
+    const remove = element('button', item, t('Reset'))
     remove.setAttribute('aria-label', 'Reset rule for ' + target + ' on ' + site)
     remove.onclick = () => changeSiteRule(site, target, 'inherit')
   }
@@ -466,14 +499,14 @@ function renderPicked(rules = state?.cosmeticRules || {}) {
       const info = element('div',item,'','grow')
       element('div',info,host)
       element('code',info,selector,'muted')
-      const remove = element('button',item,'Remove')
+      const remove = element('button',item,t('Remove'))
       remove.setAttribute('aria-label','Remove '+selector+' on '+host)
       remove.onclick = () => mutate({type:'removeCosmetic',host,selector},'Picker rule removed')
     }
   }
   $('reset-picked').disabled = !total
-  $('picked-count').textContent = query ? shown+' of '+total : total+(total===1?' rule':' rules')
-  if (!shown) element('li',list,total ? 'No matching elements.' : 'No picked elements yet.','muted')
+  $('picked-count').textContent = query ? tFmt('{0} of {1}', shown, total) : tFmt(total===1 ? '{0} rule' : '{0} rules', total)
+  if (!shown) element('li',list,total ? t('No matching elements.') : t('No picked elements yet.'),'muted')
 }
 
 async function refresh() {
@@ -484,9 +517,13 @@ async function refresh() {
     if (next.error) throw Error(next.error)
     const {settings, host, allowedBy, tempUntil, tempHost, cosmeticRules={}, filters, stats, health} = next
     document.documentElement.dataset.theme = settings.theme
+    try { localStorage.setItem('veltguard-theme', settings.theme) } catch {}
+    syncThemeQuick(settings.theme)
+    const langChanged = (settings.language || 'auto') !== (state?.settings?.language || 'auto')
+    await syncLocale(settings.language)
     document.body.classList.toggle('paused', !settings.enabled)
-    if (JSON.stringify(state?.settings) !== JSON.stringify(settings)) renderAdvanced?.(settings)
-    $('status').textContent = settings.enabled ? 'Active' : 'Paused'
+    if (langChanged || JSON.stringify(state?.settings) !== JSON.stringify(settings)) renderAdvanced?.(settings)
+    $('status').textContent = settings.enabled ? t('Active') : t('Paused')
     for (const toggle of document.querySelectorAll('[data-toggle]')) {
       toggle.setAttribute('aria-checked', String(Boolean(settings[toggle.dataset.toggle])))
       toggle.disabled = false
@@ -501,13 +538,13 @@ async function refresh() {
         if (active) matchedPreset = btn.textContent.trim()
       }
       if ($('preset-status')) {
-        $('preset-status').textContent = matchedPreset || 'Custom'
+        $('preset-status').textContent = matchedPreset || t('Custom')
         $('preset-status').classList.toggle('custom-preset', !matchedPreset)
       }
     }
-    if (!popup && JSON.stringify(state?.stats) !== JSON.stringify(stats)) chart(stats)
+    if (!popup && (langChanged || JSON.stringify(state?.stats) !== JSON.stringify(stats))) chart(stats)
     if (popup) {
-      $('host').textContent = $('host').title = host || 'Unavailable here'
+      $('host').textContent = $('host').title = host || t('Unavailable here')
       $('site').disabled = !settings.enabled || !host
       for (const [id, value] of [['site-count',host ? next.siteCount : null],['lifetime',sum(stats.total)]]) {
         const label = value == null ? '–' : format(value)
@@ -529,20 +566,20 @@ async function refresh() {
         } else icon.removeAttribute('src')
       }
       const tempActive = tempUntil > Date.now()
+      document.body.classList.toggle('site-paused', Boolean(settings.enabled && (allowedBy || tempActive)))
       const minsLeft = tempActive ? Math.max(1, Math.ceil((tempUntil - Date.now()) / 60000)) : 0
       $('site').setAttribute('aria-checked', !!host && settings.enabled && !allowedBy && !tempActive)
-      $('site-status').textContent = !host ? 'Open or reload a website' :
-        !settings.enabled ? 'Global protection paused' :
-        allowedBy ? 'Paused on ' + allowedBy :
-        tempActive ? 'Paused for ' + minsLeft + 'm on ' + tempHost :
-        'Protection active'
+      $('site-status').textContent = !host ? t('Open or reload a website') :
+        !settings.enabled ? t('Global protection paused') :
+        allowedBy ? tFmt('Paused on {0}', allowedBy) :
+        tempActive ? tFmt('Paused for {0}m on {1}', minsLeft, tempHost) :
+        t('Protection active')
       $('temp-pause').disabled = !settings.enabled || !host || !!allowedBy
-      $('temp-pause').textContent = tempActive ? 'Resume now' : 'Pause for '+pauseMinutes(settings)+' min'
-      $('temp-pause').title = tempActive ? 'Resume protection on '+tempHost :
-        'Pause protection for this site and its subdomains. Change the duration in Preferences.'
+      $('temp-pause').textContent = tempActive ? t('Resume now') : tFmt('Pause for {0} min', pauseMinutes(settings))
+      $('temp-pause').title = tempActive ? t('Resume now') : tFmt('Pause for {0} min', pauseMinutes(settings))
       $('pick').disabled = !next.picking && (!settings.enabled || !host || !!allowedBy || tempActive)
       $('pick').setAttribute('aria-pressed',String(!!next.picking))
-      $('pick-label').textContent = next.picking ? 'Picking… Cancel' : 'Pick element'
+      $('pick-label').textContent = next.picking ? t('Picking… Cancel') : t('Pick element')
       $('pick').title = next.picking ? 'Cancel picking (Esc)' : 'Hide an element on this site'
     } else {
       $('today').textContent = new Date().toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric'})
@@ -562,7 +599,7 @@ async function refresh() {
         if (filters.counts) {
           $('filters').textContent += ' · ' + format(filters.extended || 0) + ' extended domains'
           if (filters.scams!=null) $('filters').textContent += ' · ' + format(filters.scams) + ' scam domains'
-          $('sources').previousElementSibling.textContent = format(Object.keys(filters.counts).length) + ' subscriptions'
+          $('sources').previousElementSibling.textContent = tFmt('{0} subscriptions', format(Object.keys(filters.counts).length))
           if (state?.filters?.updated !== filters.updated ||
               JSON.stringify(state?.filters?.counts) !== JSON.stringify(filters.counts)) {
             $('sources').replaceChildren()
@@ -571,28 +608,29 @@ async function refresh() {
               element('b',row,format(count))
             }
           }
-          if (state?.filters?.updated !== filters.updated ||
+          if (langChanged || state?.filters?.updated !== filters.updated ||
               JSON.stringify(state?.filters?.counts) !== JSON.stringify(filters.counts) ||
               JSON.stringify(settings.disabledFilters) !== JSON.stringify(state?.settings?.disabledFilters)) {
             renderFilterLists(filters, settings)
           }
         }
-        $('updated').textContent = filters.updated ? 'Last updated ' + new Date(filters.updated).toLocaleString() : 'Using bundled filters'
+        $('updated').textContent = filters.updated ? tFmt('Last updated {0}', new Date(filters.updated).toLocaleString()) : t('Using bundled filters')
         $('error').hidden = !filters.error
         $('error').textContent = filters.error || ''
       }
       for (const key of ['blocked','allowlist','trustedSites']) {
-        if (JSON.stringify(settings[key]) === JSON.stringify(state?.settings[key])) continue
+        if (!langChanged && JSON.stringify(settings[key]) === JSON.stringify(state?.settings[key])) continue
         $(key).replaceChildren()
-        if (!settings[key].length) element('li', $(key), key==='trustedSites' ? 'No exceptions' : 'No domains added yet.', 'muted')
+        if (!settings[key].length) element('li', $(key), key==='trustedSites' ? t('No exceptions') : t('No domains added yet.'), 'muted')
         for (const domain of settings[key]) {
           const item = element('li', $(key), domain, 'row')
-          const remove = element('button', item, 'Remove')
+          const remove = element('button', item, t('Remove'))
           remove.onclick = () => set({[key]:state.settings[key].filter(d => d !== domain)})
         }
       }
-      if (JSON.stringify(settings.siteRules || []) !== JSON.stringify(state?.settings?.siteRules)) renderSiteRules(settings)
-      if (!$('picked').hidden && JSON.stringify(cosmeticRules) !== JSON.stringify(state?.cosmeticRules)) {
+      if (langChanged) renderedLogger = undefined
+      if (langChanged || JSON.stringify(settings.siteRules || []) !== JSON.stringify(state?.settings?.siteRules)) renderSiteRules(settings)
+      if (!$('picked').hidden && (langChanged || JSON.stringify(cosmeticRules) !== JSON.stringify(state?.cosmeticRules))) {
         renderPicked(cosmeticRules)
       }
     }
@@ -693,7 +731,16 @@ if (popup) {
     document.body.classList.toggle('menu-open',open)
   }
   $('menu').onclick=()=>menu(!document.body.classList.contains('menu-open'))
-  document.addEventListener('keydown',e=>{if(e.key==='Escape')menu(false)})
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape') { menu(false); return }
+    if (e.key === '/' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      const tag = document.activeElement?.tagName
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return
+      const candidates = ['filter-search', 'logger-search', 'advanced-search', 'picked-search', 'rules-search']
+      const target = candidates.map($).find(el => el && el.offsetParent !== null)
+      if (target) { e.preventDefault(); target.focus(); target.select() }
+    }
+  })
   $('navigation').onclick=()=>menu(false)
   const navigate = () => {
     menu(false)
@@ -755,7 +802,7 @@ if (popup) {
   $('logger-category').onchange = renderLogger
   $('logger-site').onchange = renderLogger
   $('logger-type').onchange = renderLogger
-  $('version').textContent = 'Veyl v' + chrome.runtime.getManifest().version
+  $('version').textContent = 'VeltGuard v' + chrome.runtime.getManifest().version
   $('manage').onclick = () => { location.hash = 'protection' }
   for (const [key,values] of Object.entries(choices)) {
     $(key).onchange = e => set({[key]:typeof values[0] === 'number' ? Number(e.target.value) : e.target.value})
@@ -772,7 +819,7 @@ if (popup) {
       const url = URL.createObjectURL(blob)
       const a = document.createElement('a')
       a.href = url
-      a.download = 'veyl-backup.json'
+      a.download = 'veltguard-backup.json'
       a.click()
       URL.revokeObjectURL(url)
       notify('Settings exported')

@@ -32,8 +32,8 @@ test('network rules honor global and category switches and scope exceptions to t
     }
   }
   assert.ok(rules.some(rule=>rule.id===12 && rule.action.redirect?.transform?.queryTransform?.removeParams?.includes('fbclid')))
-  assert.deepEqual(compile({...s,ads:false,trackers:false,annoyances:false},lists).map(r=>r.id),[18,26,3])
-  assert.deepEqual(compile({...s,ads:false,trackers:false,annoyances:false,gpc:false,httpsUpgrade:false},lists).map(r=>r.id),[3])
+  assert.deepEqual(compile({...s,ads:false,trackers:false,annoyances:false},lists).map(r=>r.id),[18,52,26,3])
+  assert.deepEqual(compile({...s,ads:false,trackers:false,annoyances:false,gpc:false,fingerprint:false,httpsUpgrade:false},lists).map(r=>r.id),[3])
   const withAllow = compile(s,{...lists,allow:['ok.test']},[],['temp.test'])
   const allowRule = withAllow.find(r=>r.id===13)
   assert.equal(allowRule.action.type,'allow')

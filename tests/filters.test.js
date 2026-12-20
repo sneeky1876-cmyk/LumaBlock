@@ -39,7 +39,7 @@ test('bundled categories are distinct, valid and populated', async t => {
   assert.ok((annoyances?.length || 0) + (annoyancesThird?.length || 0) > 100);
   assert.ok((subPaths?.length || 0) > 200 && (scopedAllow?.length || 0) > 200);
   assert.ok(Object.keys(siteCosmetics || {}).length > 200);
-  assert.equal(sources.length, 24);
+  assert.equal(sources.length, 28);
   assert.equal(Object.keys(bySource).length, sources.length);
   assert.equal(Object.keys(counts).length, sources.length);
   const validCategories = new Set(['ads', 'trackers', 'extended', 'popupHosts', 'scams', 'annoyances', 'unbreak']);

@@ -1,0 +1,146 @@
+{
+  "extDesc": {
+    "message": "Bloquea anuncios, rastreadores y ventanas emergentes con control local y estadísticas privadas."
+  },
+  "navDashboard": {
+    "message": "Panel"
+  },
+  "navOverview": {
+    "message": "Resumen"
+  },
+  "navProtection": {
+    "message": "Protección"
+  },
+  "navSecurity": {
+    "message": "Seguridad"
+  },
+  "navFiltering": {
+    "message": "Filtrado"
+  },
+  "navFilterLists": {
+    "message": "Listas de filtros"
+  },
+  "navPicked": {
+    "message": "Elementos ocultos"
+  },
+  "navTools": {
+    "message": "Herramientas"
+  },
+  "navAdvanced": {
+    "message": "Avanzado"
+  },
+  "navPreferences": {
+    "message": "Preferencias"
+  },
+  "globalProtection": {
+    "message": "Protección global"
+  },
+  "currentSite": {
+    "message": "Sitio actual"
+  },
+  "blockedOnSite": {
+    "message": "Bloqueado en este sitio"
+  },
+  "blockedAllTime": {
+    "message": "Bloqueado en total"
+  },
+  "pickElement": {
+    "message": "Elegir elemento"
+  },
+  "openSettings": {
+    "message": "Abrir ajustes"
+  },
+  "allTimeBlocks": {
+    "message": "Bloqueos totales"
+  },
+  "activeRules": {
+    "message": "Reglas activas"
+  },
+  "listedDomains": {
+    "message": "Dominios listados"
+  },
+  "securityLayers": {
+    "message": "Capas de seguridad"
+  },
+  "blockingActivity": {
+    "message": "Actividad de bloqueo"
+  },
+  "byCategory": {
+    "message": "Por categoría"
+  },
+  "manageProtection": {
+    "message": "Gestionar protección"
+  },
+  "viewRequestLog": {
+    "message": "Ver registro"
+  },
+  "protectionPresets": {
+    "message": "Perfiles de protección"
+  },
+  "presetMinimal": {
+    "message": "Mínimo"
+  },
+  "presetStandard": {
+    "message": "Estándar"
+  },
+  "presetStrict": {
+    "message": "Estricto"
+  },
+  "runSecurityCheck": {
+    "message": "Comprobar seguridad"
+  },
+  "securityOverview": {
+    "message": "Resumen de seguridad"
+  },
+  "addList": {
+    "message": "Añadir lista"
+  },
+  "updateAll": {
+    "message": "Actualizar todo"
+  },
+  "builtinLists": {
+    "message": "Listas integradas"
+  },
+  "customLists": {
+    "message": "Listas personalizadas"
+  },
+  "regionalListsTitle": {
+    "message": "Listas regionales y de idiomas"
+  },
+  "regionalListsDesc": {
+    "message": "Listas opcionales por idioma. Se descargan solo al activarlas y se actualizan automáticamente."
+  },
+  "advancedListsTitle": {
+    "message": "Listas avanzadas"
+  },
+  "myFilters": {
+    "message": "Mis filtros"
+  },
+  "applyChanges": {
+    "message": "Aplicar cambios"
+  },
+  "revert": {
+    "message": "Deshacer"
+  },
+  "appearance": {
+    "message": "Apariencia"
+  },
+  "languageLabel": {
+    "message": "Idioma"
+  },
+  "languageAuto": {
+    "message": "Automático (Navegador)"
+  },
+  "backupRestore": {
+    "message": "Copia de seguridad"
+  },
+  "exportSettings": {
+    "message": "Exportar ajustes"
+  },
+  "importSettings": {
+    "message": "Importar ajustes"
+  },
+  "clearStats": {
+    "message": "Borrar estadísticas"
+  }
+}

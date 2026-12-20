@@ -41,9 +41,20 @@
   let attempted = false
   let lastAction
   let programLength
-  window.addEventListener('lumablock:duration',event=>{
+  window.addEventListener('lumablock:duration', event => {
     if (Number.isFinite(event.detail)) programLength = event.detail
   })
+  let ytChannel = ''
+  function connectYt() {
+    if (ytChannel) window.removeEventListener(ytChannel + ':connected', ytConnected)
+    ytChannel = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('')
+    window.addEventListener(ytChannel + ':connected', ytConnected, {once: true})
+    window.dispatchEvent(new CustomEvent('lumablock:yt-connect', {detail: ytChannel}))
+    notify()
+  }
+  function ytConnected() {
+    window.removeEventListener('lumablock:youtube-ready', connectYt)
+  }
   let normalSource
   let timer
   let pendingCheck
@@ -192,7 +203,7 @@
     check()
   }
   function notify() {
-    window.dispatchEvent(new CustomEvent('lumablock:youtube',{detail:enabled}))
+    if (ytChannel) window.dispatchEvent(new CustomEvent(ytChannel + ':state', {detail: enabled}))
   }
   let wantAdsSheet = false
   let wantShortsSheet = false
@@ -230,7 +241,8 @@
     const {settings, tempAllow} = await chrome.storage.local.get(['settings', 'tempAllow'])
     if (current===revision) apply(settings, tempAllow)
   }
-  window.addEventListener('lumablock:youtube-ready',notify)
+  window.addEventListener('lumablock:youtube-ready', connectYt, {once: true})
+  connectYt()
   for (const event of ['DOMContentLoaded','yt-navigate-finish','yt-player-updated','loadedmetadata','durationchange','canplay','playing'])
     document.addEventListener(event,()=>{ syncSheets(); findPlayer() },true)
   window.addEventListener('popstate',()=>{ syncSheets(); findPlayer() })

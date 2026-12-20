@@ -9,7 +9,7 @@ export const defaults = {
   webrtc:true, fingerprint:true, httpsUpgrade:true, blockAbTests:true, privacySandbox:true,
   thirdPartyFonts:false, thirdPartyFrames:false, thirdPartyMedia:false, thirdPartyScripts:false,
   groupRequests:true, showRequestUrls:false, logMode:'full', badgeMode:'count', pauseDuration:30, updateHours:24,
-  autoUpdate:true, theme:'system', allowlist:[], blocked:[], disabledFilters:[], siteRules:[]
+  autoUpdate:true, theme:'system', language:'auto', allowlist:[], blocked:[], disabledFilters:[], siteRules:[]
 }
 
 export const presets = {
@@ -53,7 +53,8 @@ export function normalize(value) {
 
 export const choices = {
   logMode:['full','domains','counts'], badgeMode:['count','off'],
-  pauseDuration:[5,15,30,60,120], updateHours:[12,24,48,72]
+  pauseDuration:[5,15,30,60,120], updateHours:[12,24,48,72],
+  language:['auto','en','de','fr','es','it','pt_BR','nl','pl','ru','tr','ja','ko','zh_CN','ar']
 }
 
 export function applyPatch(settings, patch) {
@@ -130,7 +131,13 @@ const cnameTrackerPaths = [
   {id:37, urlFilter:'/matomo.php?', resourceTypes:['image','xmlhttprequest','ping']},
   {id:38, urlFilter:'/piwik.php?', resourceTypes:['image','xmlhttprequest','ping']},
   {id:39, urlFilter:'/g/collect?v=2', resourceTypes:['image','xmlhttprequest','ping']},
-  {id:40, urlFilter:'/b/ss/', resourceTypes:['image','xmlhttprequest','ping']}
+  {id:40, urlFilter:'/b/ss/', resourceTypes:['image','xmlhttprequest','ping']},
+  {id:53, urlFilter:'/mp/collect?', resourceTypes:['image','xmlhttprequest','ping']},
+  {id:54, urlFilter:'/j/collect?', resourceTypes:['image','xmlhttprequest','ping']},
+  {id:55, urlFilter:'/v1/t', domainType:'thirdParty', resourceTypes:['xmlhttprequest','ping']},
+  {id:56, urlFilter:'/rum/v1/', resourceTypes:['xmlhttprequest','ping']},
+  {id:57, urlFilter:'/analytics.php?', resourceTypes:['image','xmlhttprequest','ping']},
+  {id:58, urlFilter:'/_plausible/api/event', resourceTypes:['xmlhttprequest','ping']}
 ]
 
 const adPaths = [
@@ -172,7 +179,9 @@ export const trackingParams = [
   'hsa_acc','hsa_cam','hsa_grp','hsa_ad','hsa_src','hsa_net','hsa_ver',
   'pk_campaign','pk_kwd','pk_source','pk_medium','pk_content',
   'mtm_campaign','mtm_kwd','mtm_source','mtm_medium','mtm_content',
-  'icid','irclickid','irgwc','zanpid','is_from_webapp','sender_device'
+  'icid','irclickid','irgwc','zanpid','is_from_webapp','sender_device',
+  '_gl','_ga','hsCtaTracking','ad_id','adset_id','campaign_id','utm_cid','utm_referrer',
+  'guccounter','guce_referrer','guce_referrer_sig','spm','scm'
 ]
 
 const widgetDomains = [
@@ -203,7 +212,10 @@ export const categories = {
   10:'popups',11:'custom',12:'trackers',14:'trackers',15:'trackers',16:'ads',17:'ads',20:'trackers',
   21:'extended',22:'extended',23:'ads',27:'trackers',28:'trackers',29:'ads',30:'ads',
   35:'ads',36:'ads',37:'trackers',38:'trackers',39:'trackers',40:'trackers',
-  41:'ads',42:'trackers',43:'trackers',44:'trackers',45:'extended',46:'trackers',47:'extended'
+  41:'ads',42:'trackers',43:'trackers',44:'trackers',45:'extended',46:'trackers',47:'extended',
+  48:'ads',49:'ads',50:'ads',51:'ads',53:'trackers',54:'trackers',55:'trackers',56:'trackers',
+  57:'trackers',58:'trackers',59:'ads',60:'ads',61:'trackers',62:'trackers',
+  63:'trackers',64:'ads',65:'ads',66:'ads'
 }
 for (const [id] of resourceBlocks) categories[id] = 'custom'
 audioRules.forEach((_,index)=>{ categories[400+index]='ads' })
@@ -225,7 +237,7 @@ for (let i=0; i<MAX_SUB_PATHS; i++) {
   categories[adPathId(i)] = 'ads'
   categories[trackerPathId(i)] = 'trackers'
 }
-const nonBlockRuleIds = [4, 13, 18, 19, 24, 25, 26]
+const nonBlockRuleIds = [4, 13, 18, 19, 24, 25, 26, 52]
 for (let i=0; i<MAX_SITE_RULES; i++) nonBlockRuleIds.push(siteAllowId(i))
 for (let i=0; i<MAX_CUSTOM_PATHS; i++) nonBlockRuleIds.push(customAllowId(i))
 for (let i=0; i<MAX_SCOPED_ALLOW; i++) nonBlockRuleIds.push(1600+i)
@@ -333,6 +345,22 @@ export function compile(s, rawLists, imports=[], tempAllow=[]) {
       rules.push({id:35,priority:5,condition:imaCond,action:{type:'redirect',redirect:{extensionPath:'/surrogates/google-ima.js'}}})
       rules.push({id:36,priority:5,condition:apstagCond,action:{type:'redirect',redirect:{extensionPath:'/surrogates/amazon-apstag.js'}}})
       rules.push({id:41,priority:5,condition:adsbygoogleCond,action:{type:'redirect',redirect:{extensionPath:'/surrogates/adsbygoogle.js'}}})
+      const extraAdSurrogates = [
+        [48, '/prebid-ads.js', ['script'], '/surrogates/prebid-ads.js'],
+        [49, '||widgets.outbrain.com/outbrain.js', ['script'], '/surrogates/outbrain-widget.js'],
+        [50, '||pubads.g.doubleclick.net/gampad/ads', ['xmlhttprequest'], '/surrogates/noop-vast3.xml'],
+        [51, '||pubads.g.doubleclick.net/gampad/live/ads', ['xmlhttprequest'], '/surrogates/noop-vmap1.xml'],
+        [59, '||cdn.taboola.com/libtrc/*/loader.js', ['script'], '/surrogates/taboola.js'],
+        [60, '||static.criteo.net/js/ld/publishertag.js', ['script'], '/surrogates/criteo.js'],
+        [64, '||c1.popads.net/pop.js', ['script'], '/surrogates/popads.js'],
+        [65, '||cdn.ampproject.org/v0/amp-ad-', ['script'], '/surrogates/ampproject.js'],
+        [66, '||www.googletagservices.com/tag/js/gpt.js', ['script'], '/surrogates/googletagservices.js']
+      ]
+      for (const [id, urlFilter, resourceTypes, extensionPath] of extraAdSurrogates) {
+        const cond = {urlFilter, resourceTypes}
+        if (exempt.length) cond.excludedTopDomains = exempt
+        rules.push({id, priority:5, condition:cond, action:{type:'redirect', redirect:{extensionPath}}})
+      }
     }
   }
   if (s.trackers) {
@@ -351,14 +379,30 @@ export function compile(s, rawLists, imports=[], tempAllow=[]) {
       'click.mailchimp.com','click.mailerlite.com','open.convertkit.com',
       'clicks.aweber.com','pixel.aweber.com','pi.pardot.com',
       'cdn.onesignal.com','api.onesignal.com','email.mailgun.net','mandrillapp.com',
-      'assets.mailerlite.com','mailchimp.com','app.convertkit.com'])], true)
+      'assets.mailerlite.com','mailchimp.com','app.convertkit.com',
+      'browser-intake-datadoghq.com','browser-intake-datadoghq.eu','cdn.logrocket.io',
+      'cdn.lr-ingest.io','r.lr-ingest.io','cdn.pendo.io','data.pendo.io','api.segment.io',
+      'events.launchdarkly.com','t.contentsquare.net','c.contentsquare.net','cdn.quantummetric.com',
+      'api.branch.io','api2.branch.io','metrics.icloud.com','telemetry.mozilla.org',
+      'dc.services.visualstudio.com','in.appcenter.ms','api.amplitude.com','api.eu.amplitude.com',
+      'in.logs.betterstack.com','o0.ingest.sentry.io','ingest.sentry.io','ingest.us.sentry.io',
+      'ingest.de.sentry.io','plausible.io','analytics.umami.is','cdn.rudderlabs.com',
+      'api.rudderlabs.com','cdn.mouseflow.com','tools.mouseflow.com','cdn.crazyegg.com',
+      'script.crazyegg.com','static.ads-twitter.com','analytics.s3.amazonaws.com'])], true)
     trackingPaths.forEach((urlFilter,index)=>add(100+index,{urlFilter}))
-    cnameTrackerPaths.forEach(({id,urlFilter,resourceTypes})=>add(id,{urlFilter,resourceTypes}))
+    cnameTrackerPaths.forEach(({id,urlFilter,resourceTypes,domainType})=>{
+      const cond = {urlFilter, resourceTypes}
+      if (domainType) cond.domainType = domainType
+      add(id, cond)
+    })
     if (s.antiAdblock) {
       const trackerSurrogates = [
         [42, '||google-analytics.com/analytics.js', '/surrogates/analytics.js'],
         [43, '||googletagmanager.com/gtag/js', '/surrogates/gtag.js'],
-        [44, '||sb.scorecardresearch.com/beacon.js', '/surrogates/scorecard.js']
+        [44, '||sb.scorecardresearch.com/beacon.js', '/surrogates/scorecard.js'],
+        [61, '||static.chartbeat.com/js/chartbeat.js', '/surrogates/chartbeat.js'],
+        [62, '||connect.facebook.net/*/fbevents.js', '/surrogates/fb-sdk.js'],
+        [63, '||secure.quantserve.com/quant.js', '/surrogates/quantserve.js']
       ]
       for (const [id, urlFilter, extensionPath] of trackerSurrogates) {
         const cond = {urlFilter, resourceTypes:['script']}
@@ -411,6 +455,21 @@ export function compile(s, rawLists, imports=[], tempAllow=[]) {
     rules.push({
       id:18, priority:3, condition,
       action:{type:'modifyHeaders', requestHeaders:[{header:'Sec-GPC', operation:'set', value:'1'}]}
+    })
+  }
+  if (s.fingerprint !== false) {
+    const condition = {domainType:'thirdParty', resourceTypes:['script','image','xmlhttprequest','sub_frame','ping','font']}
+    if (exempt.length) condition.excludedTopDomains = exempt
+    rules.push({
+      id:52, priority:3, condition,
+      action:{type:'modifyHeaders', requestHeaders:[
+        {header:'Sec-CH-UA-Full-Version-List', operation:'remove'},
+        {header:'Sec-CH-UA-Model', operation:'remove'},
+        {header:'Sec-CH-UA-Platform-Version', operation:'remove'},
+        {header:'Sec-CH-UA-Arch', operation:'remove'},
+        {header:'Sec-CH-UA-Bitness', operation:'remove'},
+        {header:'Sec-CH-UA-Full-Version', operation:'remove'}
+      ]}
     })
   }
   if (s.httpsUpgrade) {

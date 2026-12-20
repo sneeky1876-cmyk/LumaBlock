@@ -171,9 +171,18 @@
     return ''
   }
 
-  window.addEventListener('lumablock:spotify', event => {
-    enabled = event.detail === true
-  })
+  let spChannel = ''
+  function connectSp(event) {
+    if (typeof event.detail !== 'string' || !/^[0-9a-f]{32}$/.test(event.detail)) return
+    event.stopImmediatePropagation()
+    window.removeEventListener('lumablock:sp-connect', connectSp, true)
+    spChannel = event.detail
+    window.addEventListener(spChannel + ':state', ev => {
+      enabled = ev.detail === true
+    })
+    window.dispatchEvent(new Event(spChannel + ':connected'))
+  }
+  window.addEventListener('lumablock:sp-connect', connectSp, true)
 
   // 1. Allow Spotify URL-protocol RegExp checks to accept our silent MP4 data URI (uBOL).
   const origTest = RegExp.prototype.test

@@ -1,0 +1,146 @@
+{
+  "extDesc": {
+    "message": "ローカル制御とプライベート統計で広告・トラッカー・ポップアップをブロックします。"
+  },
+  "navDashboard": {
+    "message": "ダッシュボード"
+  },
+  "navOverview": {
+    "message": "概要"
+  },
+  "navProtection": {
+    "message": "保護"
+  },
+  "navSecurity": {
+    "message": "セキュリティ"
+  },
+  "navFiltering": {
+    "message": "フィルタリング"
+  },
+  "navFilterLists": {
+    "message": "フィルターリスト"
+  },
+  "navPicked": {
+    "message": "非表示要素"
+  },
+  "navTools": {
+    "message": "ツール"
+  },
+  "navAdvanced": {
+    "message": "詳細設定"
+  },
+  "navPreferences": {
+    "message": "環境設定"
+  },
+  "globalProtection": {
+    "message": "全体保護"
+  },
+  "currentSite": {
+    "message": "現在のサイト"
+  },
+  "blockedOnSite": {
+    "message": "このサイトでブロック"
+  },
+  "blockedAllTime": {
+    "message": "累計ブロック数"
+  },
+  "pickElement": {
+    "message": "要素を選択"
+  },
+  "openSettings": {
+    "message": "設定を開く"
+  },
+  "allTimeBlocks": {
+    "message": "累計ブロック"
+  },
+  "activeRules": {
+    "message": "有効なルール"
+  },
+  "listedDomains": {
+    "message": "登録ドメイン"
+  },
+  "securityLayers": {
+    "message": "セキュリティ層"
+  },
+  "blockingActivity": {
+    "message": "ブロック履歴"
+  },
+  "byCategory": {
+    "message": "カテゴリー別"
+  },
+  "manageProtection": {
+    "message": "保護を管理"
+  },
+  "viewRequestLog": {
+    "message": "リクエストログ"
+  },
+  "protectionPresets": {
+    "message": "保護プリセット"
+  },
+  "presetMinimal": {
+    "message": "最小"
+  },
+  "presetStandard": {
+    "message": "標準"
+  },
+  "presetStrict": {
+    "message": "厳格"
+  },
+  "runSecurityCheck": {
+    "message": "セキュリティ診断"
+  },
+  "securityOverview": {
+    "message": "セキュリティ概要"
+  },
+  "addList": {
+    "message": "リストを追加"
+  },
+  "updateAll": {
+    "message": "すべて更新"
+  },
+  "builtinLists": {
+    "message": "内蔵リスト"
+  },
+  "customLists": {
+    "message": "カスタムリスト"
+  },
+  "regionalListsTitle": {
+    "message": "地域・言語別リスト"
+  },
+  "regionalListsDesc": {
+    "message": "言語別のオプションフィルター。有効にした時のみダウンロードされ、自動更新されます。"
+  },
+  "advancedListsTitle": {
+    "message": "高度なリスト"
+  },
+  "myFilters": {
+    "message": "マイフィルター"
+  },
+  "applyChanges": {
+    "message": "変更を適用"
+  },
+  "revert": {
+    "message": "元に戻す"
+  },
+  "appearance": {
+    "message": "外観"
+  },
+  "languageLabel": {
+    "message": "言語"
+  },
+  "languageAuto": {
+    "message": "自動（ブラウザ）"
+  },
+  "backupRestore": {
+    "message": "バックアップと復元"
+  },
+  "exportSettings": {
+    "message": "設定をエクスポート"
+  },
+  "importSettings": {
+    "message": "設定をインポート"
+  },
+  "clearStats": {
+    "message": "統計をクリア"
+  }
+}

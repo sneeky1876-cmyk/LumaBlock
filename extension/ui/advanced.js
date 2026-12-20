@@ -1,5 +1,7 @@
 import {defaults} from '../core.js'
 import {parseList} from '../imports.js'
+import {attachFilterEditor} from './editor.js'
+import {t, tFmt} from './i18n.js'
 
 const $=id=>document.getElementById(id)
 const groups={
@@ -15,11 +17,14 @@ export function advanced(set,notify) {
   const rows=[], changed=$('changed-only')
   let settings,modified=false
   for(const [group,keys] of Object.entries(groups)) {
-    select.add(new Option(group,group))
+    const opt=new Option(t(group),group)
+    opt.dataset.i18nEn=group
+    select.add(opt)
     const section=document.createElement('section')
     section.className='card'
     const heading=document.createElement('h2')
-    heading.textContent=group
+    heading.dataset.i18nEn=group
+    heading.textContent=t(group)
     section.append(heading)
     panel.append(section)
     for(const key of keys) {
@@ -35,7 +40,8 @@ export function advanced(set,notify) {
       code.textContent=key
       label.append(code)
       const undo=document.createElement('button')
-      undo.textContent='Reset'
+      undo.dataset.i18nEn='Reset'
+      undo.textContent=t('Reset')
       undo.className='undo'
       undo.title='Default is '+(defaults[key]?'on':'off')
       undo.setAttribute('aria-label','Reset '+key)
@@ -60,7 +66,7 @@ export function advanced(set,notify) {
       button.setAttribute('aria-checked',String(settings[key]))
     }
     for(const section of panel.children) section.hidden=!section.querySelector('.setting:not([hidden])')
-    $('advanced-count').textContent=shown+' of '+rows.length+' settings · '+dirty+' changed'
+    $('advanced-count').textContent=tFmt('{0} of {1} settings · {2} changed', shown, rows.length, dirty)
     $('restore-defaults').disabled=!dirty
     changed.setAttribute('aria-pressed',String(modified))
   }
@@ -71,6 +77,7 @@ export function advanced(set,notify) {
       set(Object.fromEntries(rows.map(({key})=>[key,defaults[key]])))
   }
   const field=$('filter-text'),save=$('apply-rules'),revert=$('revert-rules'),note=$('rule-count')
+  const refreshHighlight=attachFilterEditor(field)
   let saved='', timer
   function validate(){
     clearTimeout(timer)
@@ -80,7 +87,7 @@ export function advanced(set,notify) {
     try {
       if(field.value.length>200000)throw Error('Limit is 200,000 characters.')
       const {count,skipped}=field.value.trim()?parseList(field.value):{count:0,skipped:0}
-      note.textContent=count+' rules · '+skipped+' skipped or duplicate'+(dirty?' · Unsaved':'')
+      note.textContent=tFmt('{0} rules · {1} skipped or duplicate', count, skipped)+(dirty?' · Unsaved':'')
       save.disabled=!dirty
     } catch(e) {note.textContent=e.message}
   }
@@ -89,6 +96,7 @@ export function advanced(set,notify) {
     const {personalText=''}=await chrome.storage.local.get('personalText')
     saved=field.value=personalText
     field.disabled=false
+    refreshHighlight()
     validate()
   }
   field.oninput=()=>{save.disabled=true;clearTimeout(timer);timer=setTimeout(validate,160)}
@@ -108,6 +116,10 @@ export function advanced(set,notify) {
   })
   window.addEventListener('beforeunload',event=>{
     if(saved!==field.value){event.preventDefault();event.returnValue=true}
+  })
+  window.addEventListener('veltguard:locale',()=>{
+    render()
+    validate()
   })
   load()
   return render

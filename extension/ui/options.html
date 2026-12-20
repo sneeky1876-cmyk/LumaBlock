@@ -3,62 +3,74 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Veyl</title>
+  <title>VeltGuard</title>
   <link rel="icon" href="logo.svg">
+  <script src="theme-boot.js"></script>
   <link rel="stylesheet" href="style.css">
   <script type="module" src="ui.js"></script>
   <script type="module" src="imports.js"></script>
 </head>
 <body class="options">
 <header>
-  <div class="brand"><img src="logo.svg" width="30" alt="">Veyl</div>
+  <div class="brand"><img src="logo.svg" width="30" alt="">VeltGuard</div>
   <button id="menu" data-icon="menu" aria-controls="navigation" aria-expanded="false" aria-label="Toggle navigation"></button>
   <nav id="navigation" aria-label="Settings">
-    <span>Dashboard</span>
-    <a href="#overview" data-icon="home">Overview</a>
-    <a href="#protection" data-icon="shield">Protection</a>
-    <a href="#security" data-icon="lock">Security</a>
-    <span>Filtering</span>
-    <a href="#filter-lists" data-icon="list">Filter lists</a>
-    <a href="#picked" data-icon="pick">Picked elements</a>
-    <span>Tools</span>
-    <a href="#advanced" data-icon="sliders">Advanced</a>
-    <a href="#preferences" data-icon="settings">Preferences</a>
+    <span data-i18n="navDashboard">Dashboard</span>
+    <a href="#overview" data-icon="home" data-i18n="navOverview">Overview</a>
+    <a href="#protection" data-icon="shield" data-i18n="navProtection">Protection</a>
+    <a href="#security" data-icon="lock" data-i18n="navSecurity">Security</a>
+    <span data-i18n="navFiltering">Filtering</span>
+    <a href="#filter-lists" data-icon="list" data-i18n="navFilterLists">Filter lists</a>
+    <a href="#picked" data-icon="pick" data-i18n="navPicked">Picked elements</a>
+    <span data-i18n="navTools">Tools</span>
+    <a href="#advanced" data-icon="sliders" data-i18n="navAdvanced">Advanced</a>
+    <a href="#preferences" data-icon="settings" data-i18n="navPreferences">Preferences</a>
   </nav>
-  <footer id="version"></footer>
+  <div class="sidebar-foot">
+    <footer id="version"></footer>
+    <button id="theme-quick" title="Toggle dark mode" aria-label="Toggle dark mode"></button>
+  </div>
 </header>
 <main class="wrap">
   <div id="overview">
-    <div class="row heading"><h1>Overview</h1><span class="muted" id="today"></span></div>
+    <div class="row heading"><h1 data-i18n="navOverview">Overview</h1><span class="muted" id="today"></span></div>
     <section class="hero">
       <svg id="waves" viewBox="0 0 480 160" preserveAspectRatio="xMidYMid slice" aria-hidden="true"></svg>
       <img class="status-mark" src="logo.svg" alt="">
       <div>
-        <div class="eyebrow">Global protection</div>
+        <div class="eyebrow" data-i18n="globalProtection">Global protection</div>
         <div id="status">Connecting…</div>
       </div>
       <button class="switch" role="switch" aria-label="Global protection" data-toggle="enabled" disabled></button>
     </section>
     <div class="kpi-grid" id="kpi-grid" hidden>
-      <div class="kpi-card"><span class="kpi-label" data-icon="activity">All-time blocks</span><strong class="kpi-value" id="lifetime">–</strong></div>
-      <div class="kpi-card"><span class="kpi-label" data-icon="list">Active rules</span><strong class="kpi-value" id="kpi-rules">–</strong></div>
-      <div class="kpi-card"><span class="kpi-label" data-icon="globe">Listed domains</span><strong class="kpi-value" id="kpi-domains">–</strong></div>
-      <div class="kpi-card"><span class="kpi-label" data-icon="lock">Security layers</span><strong class="kpi-value" id="kpi-security">–</strong></div>
+      <div class="kpi-card"><span class="kpi-label" data-icon="activity" data-i18n="allTimeBlocks">All-time blocks</span><strong class="kpi-value" id="lifetime">–</strong></div>
+      <div class="kpi-card"><span class="kpi-label" data-icon="list" data-i18n="activeRules">Active rules</span><strong class="kpi-value" id="kpi-rules">–</strong></div>
+      <div class="kpi-card"><span class="kpi-label" data-icon="globe" data-i18n="listedDomains">Listed domains</span><strong class="kpi-value" id="kpi-domains">–</strong></div>
+      <div class="kpi-card"><span class="kpi-label" data-icon="lock" data-i18n="securityLayers">Security layers</span><strong class="kpi-value" id="kpi-security">–</strong></div>
     </div>
     <section class="card activity">
       <div class="plot">
-        <h2>Blocking activity</h2>
+        <h2 data-i18n="blockingActivity">Blocking activity</h2>
         <div class="summary"><strong id="sum">–</strong> <span class="muted" id="period">blocked in 7 days</span></div>
         <div id="chart" aria-label="Daily blocks"></div>
       </div>
-      <div class="breakdown"><h2>By category</h2><div id="legend"></div></div>
+      <div class="breakdown"><h2 data-i18n="byCategory">By category</h2><div id="legend"></div></div>
     </section>
     <div class="shortcuts">
-      <button id="manage" class="card" data-icon="shield">Manage protection</button>
-      <a class="card" href="#filter-lists" data-icon="list"><span id="kpi-lists">Filter lists</span></a>
-      <a class="card" href="#logger" data-icon="activity">View request log</a>
+      <button id="manage" class="card" data-icon="shield" data-i18n="manageProtection">Manage protection</button>
+      <a class="card" href="#filter-lists" data-icon="list"><span id="kpi-lists" data-i18n="navFilterLists">Filter lists</span></a>
+      <a class="card" href="#logger" data-icon="activity" data-i18n="viewRequestLog">View request log</a>
     </div>
-    <div class="muted" id="storage-used" hidden></div>
+    <div class="overview-foot">
+      <div class="muted" id="storage-used" hidden></div>
+      <div class="project-links">
+        <a href="https://github.com/sneeky1876-cmyk/LumaBlock/tree/main/benchmarks" target="_blank" rel="noopener noreferrer">Benchmarks</a>
+        <a href="https://github.com/sneeky1876-cmyk/LumaBlock/blob/main/PRIVACY.md" target="_blank" rel="noopener noreferrer">Privacy policy</a>
+        <a href="https://github.com/sneeky1876-cmyk/LumaBlock/blob/main/TERMS.md" target="_blank" rel="noopener noreferrer">Terms of use</a>
+        <a href="https://github.com/sneeky1876-cmyk/LumaBlock" target="_blank" rel="noopener noreferrer">GitHub</a>
+      </div>
+    </div>
   </div>
   <div id="protection" hidden>
     <h1>Protection</h1>
@@ -253,8 +265,17 @@
         <button class="secondary" id="expand-groups">Expand all</button>
         <button class="secondary" id="enable-all-filters">Enable all built-ins</button>
       </div>
+      <ul id="builtin-filters"></ul>
+      <details id="regional-panel" class="filter-group">
+        <summary>Regional &amp; language lists <span id="regional-total" class="muted"></span></summary>
+        <div class="strict-body">
+          <p>Optional language-specific ad and annoyance lists. Each list downloads only when enabled and updates automatically.</p>
+          <ul id="regional-items"></ul>
+          <div role="status" id="regional-status"></div>
+        </div>
+      </details>
       <details id="strict-panel" class="filter-group">
-        <summary>Advanced lists <span id="strict-total" class="muted"></span><small>Opt-in</small></summary>
+        <summary>Advanced lists <span id="strict-total" class="muted"></span><span class="strict-warn" title="Optional aggressive lists — may break some websites" aria-label="Caution: may break websites"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg></span></summary>
         <div class="strict-body">
           <p>These HaGeZi lists can break websites. Enable one at a time and turn it off if something stops working. Each list downloads only when selected and follows your update schedule.</p>
           <p>They filter resources on pages. Direct visits remain possible. Selecting PRO++ or ULTIMATE replaces the other optional Multi list.</p>
@@ -262,7 +283,6 @@
           <div role="status" id="strict-status"></div>
         </div>
       </details>
-      <ul id="builtin-filters"></ul>
     </section>
     <section class="card library" data-library="list">
       <div class="row"><h2>Custom lists</h2><span id="list-total" class="muted"></span></div>
@@ -341,7 +361,7 @@
     <div id="scripts" hidden>
       <section class="card" id="twitch-credit">
         <div class="row"><h2>TwitchAdSolutions · VAFT</h2><span class="preset-tag">Installed</span></div>
-        <p>Veyl includes an adaptation of VAFT 68.23.1 by the TwitchAdSolutions contributors. No separate script or user script permission is needed. Running another copy can interrupt playback.</p>
+        <p>VeltGuard includes an adaptation of VAFT 68.23.1 by the TwitchAdSolutions contributors. No separate script or user script permission is needed. Running another copy can interrupt playback.</p>
         <div class="row"><a href="https://github.com/Helli24/TwitchAdSolutions" target="_blank" rel="noopener noreferrer">GitHub repository</a><a href="#protection">Twitch settings</a></div>
       </section>
       <div class="import-grid" data-library="script">
@@ -358,7 +378,7 @@
       <div class="row"><h2>Your scripts</h2><span id="script-total" class="muted"></span></div>
       <p id="script-status" role="status"></p>
       <ul id="script-items"></ul>
-            <p id="script-help" hidden>To run your own scripts, open Chrome’s Extensions page, choose Veyl → Details and turn on <b>Allow User Scripts</b>. Reload the extension and reopen Settings.</p>
+            <p id="script-help" hidden>To run your own scripts, open Chrome’s Extensions page, choose VeltGuard → Details and turn on <b>Allow User Scripts</b>. Reload the extension and reopen Settings.</p>
     </section>
     </div>
   <div id="logger" hidden>
@@ -449,12 +469,18 @@
       </template>
     </div>
     <section class="card" id="editor" hidden>
-      <h2>My filters</h2>
+      <h2 data-i18n="myFilters">My filters</h2>
       <p>Enter one rule per line. Applying changes replaces this local list. Leave it empty to clear it.</p>
-      <textarea id="filter-text" aria-label="My filters" spellcheck="false" autocomplete="off" placeholder="! Personal rules&#10;||ads.example.org^&#10;example.org##.sponsored"></textarea>
+      <div class="filter-editor">
+        <pre id="filter-gutter" class="editor-gutter" aria-hidden="true">1</pre>
+        <div class="editor-stage">
+          <pre id="filter-highlight" class="editor-highlight" aria-hidden="true"></pre>
+          <textarea id="filter-text" aria-label="My filters" spellcheck="false" autocomplete="off" placeholder="! Personal rules&#10;||ads.example.org^&#10;example.org##.sponsored"></textarea>
+        </div>
+      </div>
       <div class="row editor-footer">
         <span id="rule-count" class="muted" role="status"></span>
-        <div class="row"><button id="revert-rules" class="secondary" disabled>Revert</button><button id="apply-rules" class="primary" disabled>Apply changes</button></div>
+        <div class="row"><button id="revert-rules" class="secondary" disabled data-i18n="revert">Revert</button><button id="apply-rules" class="primary" disabled data-i18n="applyChanges">Apply changes</button></div>
       </div>
       <details><summary>Rule examples</summary>
         <p><code>||ads.example.org^</code> blocks requests to a domain.<br>
@@ -466,14 +492,36 @@
     </section>
   </div>
   <div id="preferences" hidden>
-    <h1>Preferences</h1>
-    <section class="card row">
-      <label for="theme">Appearance</label>
-      <select id="theme">
-        <option value="system">System</option>
-        <option value="light">Light</option>
-        <option value="dark">Dark</option>
-      </select>
+    <h1 data-i18n="navPreferences">Preferences</h1>
+    <section class="card">
+      <div class="row setting">
+        <label for="theme" data-i18n="appearance">Appearance</label>
+        <select id="theme">
+          <option value="system">System</option>
+          <option value="light">Light</option>
+          <option value="dark">Dark</option>
+        </select>
+      </div>
+      <div class="row setting">
+        <label for="language" data-i18n="languageLabel">Language</label>
+        <select id="language">
+          <option value="auto" data-i18n="languageAuto">Auto (Browser)</option>
+          <option value="en">English</option>
+          <option value="de">Deutsch</option>
+          <option value="fr">Français</option>
+          <option value="es">Español</option>
+          <option value="it">Italiano</option>
+          <option value="pt_BR">Português (Brasil)</option>
+          <option value="nl">Nederlands</option>
+          <option value="pl">Polski</option>
+          <option value="ru">Русский</option>
+          <option value="tr">Türkçe</option>
+          <option value="ja">日本語</option>
+          <option value="ko">한국어</option>
+          <option value="zh_CN">简体中文</option>
+          <option value="ar">العربية</option>
+        </select>
+      </div>
     </section>
     <section class="card">
       <h2>Toolbar and filtering</h2>

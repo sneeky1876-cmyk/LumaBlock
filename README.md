@@ -1,84 +1,53 @@
-# Veyl
+# VeltGuard
 
-Veyl (formerly LumaBlock) is a local-first Manifest V3 ad and tracker blocker for desktop Chromium 145+. This release targets **Load unpacked**. It ships usable filters and works offline from the first installation. There are no runtime dependencies, accounts, remote scripts or telemetry.
+[Download](https://github.com/sneeky1876-cmyk/LumaBlock/releases/latest) · [Benchmarks](benchmarks/) · [Privacy / Datenschutz](PRIVACY.md) · [Terms / Nutzungsbedingungen](TERMS.md) · [Architecture](docs/architecture.md)
 
-## Install
+**VeltGuard** is a fast, local-first Manifest V3 ad, tracker, and privacy blocker for desktop Chromium 145+ (Chrome, Edge, Brave, Vivaldi, Opera). It works offline out of the box with **28 built-in filter lists** (639K+ domains), **26 opt-in regional & language lists**, **6 optional strict HaGeZi feeds**, **14 UI languages**, and **no developer telemetry or account requirement**.
 
-1. Download the private release ZIP and extract it to a permanent folder. For a local build, run `npm run build` and use `dist/LumaBlock`. This build loads the per-list index only when needed.
-2. Open `chrome://extensions` in Chrome or `edge://extensions` in Edge. Enable **Developer mode** and click **Load unpacked**.
-3. Select the directory containing **manifest.json**. Keep it in place. Pin Veyl using the extensions menu and reload existing websites.
-4. Open a normal HTTP or HTTPS site. The badge counts blocks across navigations in the current tab. The popup shows blocks for the current hostname in this tab and the all-time total. The site counter resets when the tab changes sites. Open settings for the seven-day chart. Keep your existing install folder when updating from LumaBlock.
+## Highlights
 
-Chrome 145 introduced [top-frame domain exclusions](https://developer.chrome.com/docs/extensions/reference/api/declarativeNetRequest#type-RuleCondition). Older browsers and Firefox are unsupported. Browser-internal pages and other restricted pages may have no site control. Chromium is the tested engine. Other Chromium variants may have different policies.
+- **Network & Privacy Blocking:** 28 curated built-in lists (EasyList, EasyPrivacy, AdGuard, HaGeZi Multi PRO, oisd big, Threat Intelligence Feeds, Pop-Up Ads, uBlock Quick Fixes & Unbreak, EasyList Germany, device tracker lists) compressed via delta-indexed gzip (`~5.3 MiB` store package, `~1.1 MiB` service worker heap).
+- **Regional & Advanced Lists:** 26 opt-in regional/language lists downloaded on demand (with browser-language suggestions) plus 6 opt-in aggressive HaGeZi feeds.
+- **Anti-Breakage & Stealth:** 19 local surrogate stubs (GPT, Google IMA, Amazon apstag, AdSense, Analytics, gtag, Scorecard, Prebid, Outbrain, Taboola, Criteo, Chartbeat, Quantserve, Facebook SDK, PopAds, AMP, VAST/VMAP) with `use_dynamic_url: true`, plus uBO-compatible scriptlets (`set`, `aopr`, `aopw`, `nostif`, `nosiif`, `aeld`, `ra`, `rc`, `sa`, `json-prune`, `no-fetch-if`, `no-xhr-if`, `nowoif`).
+- **Streaming Protection:** YouTube ad handling, optional SponsorBlock integration, Spotify/SoundCloud audio ad blocking, and bundled TwitchAdSolutions VAFT.
+- **Security & Privacy Hardening:** Scam & malware warning pages, automatic HTTPS upgrade, WebRTC IP leak protection, Privacy Sandbox disablement, anti-fingerprinting shield, Client-Hints stripping, Global Privacy Control (`Sec-GPC`), third-party Referer trimming, tracking parameter stripping, and tracking redirect unwrapping.
+- **Minimalist Element Picker & Zapper:** Floating pill HUD with stable selector generation, live match preview, one-click selector copy, temporary zap + undo zap, and persistent hiding.
+- **Syntax-Highlighted Custom Filter Editor:** Line numbers, color-coded rule syntax, invalid-line warnings, and live rule counts in **Advanced → My filters**.
+- **14 Languages + Quick Dark/Light Mode:** Instant live switching across English, German, French, Spanish, Italian, Portuguese (Brazil), Dutch, Polish, Russian, Turkish, Japanese, Korean, Simplified Chinese, and Arabic (RTL), with a zero-flash theme boot and quick dark/light toggle.
 
-## Controls
+## Benchmarks
 
-- **Advanced → Settings** groups 39 switches by purpose. Search names, descriptions and keys, or select **Changed only** to see differences from the extension defaults. **Reset** restores one option. **Restore defaults** resets all 39 switches, including those outside the current search. It preserves global pause, lists, site rules and appearance.
-- **Advanced → My filters** accepts a local multiline list. Review the accepted and skipped counts and click **Apply changes**. **Revert** restores the last saved text. Clear and apply to remove all personal rules. The editor supports domains, hosts entries, basic domain exceptions, third-party filters, some path and resource options, and site-specific CSS selectors. Path rules share a 200-rule budget with imports. This is a subset of uBlock Origin syntax. Unsupported entries are skipped. The editor and imported files are separate from settings backups.
-- **Filter lists** groups the built-in subscriptions by purpose. Expand a category, search, or follow its source links. **Add list** accepts local files and HTTPS subscriptions.
-- **Filter lists → Advanced lists** offers six optional [HaGeZi feeds](https://github.com/hagezi/dns-blocklists). They start off and are excluded from bulk activation. Selecting one downloads its domain rules and adds it to the subscription refresh cycle. Turn it off to remove it. Direct visits remain possible. Strict filtering can break social sign-ins, location detection, cashback and embeds. Start with one list. PRO++ and ULTIMATE replace one another. Site pauses still apply.
-- **Advanced → User scripts** credits the included [TwitchAdSolutions VAFT](https://github.com/Helli24/TwitchAdSolutions) adaptation and manages local scripts. Scripts start off. Review the source and choose an exact hostname before enabling a trusted script. Turn on **Allow User Scripts** under the browser's extension details to run scripts. They can read and modify matching pages.
-- **Advanced → Third-party resources** offers separate switches for scripts, frames, media and fonts. These default to off. Blocking whole resource types can break sign-in, embeds or playback. Site pauses apply to these rules.
-- **Picked elements** lists the sites and selectors saved with Pick element. Search by site or selector, remove a single rule or confirm **Reset all** to clear every picker rule, including those outside the current search. This leaves imports, filters, site rules and statistics intact. While picking, the toolbar and popup show a pulsing target. Escape or the popup button cancels. Reduced motion uses a static target.
-- **Pause for 30 min** temporarily pauses protection for the displayed site and its subdomains. Resume early from the popup. **Preferences** offers 5, 15, 30, 60 or 120 minutes, a toolbar count toggle and refresh intervals from 12 to 72 hours.
-- **Advanced → Request log** shows up to 200 recent session entries with filters for source site, resource type, category and text. Identical requests are grouped by default. Choose **Log settings** to adjust grouping and URL visibility. Hiding a URL does not change the history retention preference. When the main document initiator is known, allow or block a third-party host on just that site. Reset removes the specific override. Hidden logger tabs stop polling. Under **Preferences → Request history**, Full URLs retains the usual session details, Domains only removes paths and queries, and Counts only clears all request details while retaining counters. Clearing history also clears per-tab request details.
+[See the full comparison, charts and raw data](benchmarks/README.md) for VeltGuard, uBlock Origin Lite, Ghostery, AdGuard, Adblock Plus, DuckDuckGo and unmodified Chromium. The local suite measures filtering separately from browsing integrity. The live comparison includes all attempts and lists exclusions. This project runs its own tests.
 
-- **Streaming** includes [YouTube](docs/youtube.md) startup recovery and [Spotify and SoundCloud](docs/audio.md) web filtering. To prioritize Twitch continuity, turn on **Protection → Allow lower quality during Twitch ads**. Refresh Twitch after changing protection. The bundled [TwitchAdSolutions VAFT](docs/twitch.md) uses the native player for both video and audio.
+![Protection and browsing integrity](benchmarks/matrix.svg)
 
-- **Global protection** pauses all categories and custom blocks. An OFF badge indicates a global pause. Filter downloads have their own switch.
-- **Site switch** exempts the displayed hostname and all subdomains. A parent exception may need removal before a child can be protected. Reload after changing rules to restore or remove previously loaded content.
-- **Protection** controls ads, trackers, unsolicited pop-ups and ad-space hiding. Hiding also requires ads to be enabled. Extended protection adds HaGeZi PRO and oisd big when both ads and trackers are enabled. [Twitch protection](docs/twitch.md) hides display slots and looks for a matching clean live playlist during marked breaks. Both features default to enabled. Check list counts and update errors here. Manual updates work with automatic updates disabled.
-- **Per-site rules** supports up to 500 site and destination pairs. These apply only to third-party subresources. Site pauses take precedence.
-- **Advanced → Site rules** accepts one hostname at a time, up to 2,000 entries per list. Allowlisting `news.example.org` exempts pages visited there. Blocking `ads.example.org` blocks requests to it and its subdomains on protected pages. Direct top-level visits remain available. Wildcards, paths, IPv6 literals and Adblock Plus expressions are unsupported.
-- **Preferences** follows your system or forces light or dark mode. Clearing local statistics preserves preferences and rules. Hover or focus a day to inspect its breakdown.
+## Build & Install
 
-Strict popup protection, interstitial hiding and scam warnings start enabled. Under **Advanced**, switch off strict pop-up blocking if a legitimate window fails to open. Scam warnings check the HaGeZi Fake list locally before navigation. Trusting a site opens its HTTPS homepage and exempts its subdomains. Remove the exception under **Advanced → Site rules**.
+For the prebuilt extension, download the ZIP from [Releases](https://github.com/sneeky1876-cmyk/LumaBlock/releases/latest), extract it to a permanent folder and load the folder containing manifest.json. The historical repository and development output folder keep the name LumaBlock.
 
-## Privacy and permissions
+For development, use Node 24, npm and Windows tar. Install dependencies with `npm ci` and the test browser with `npx playwright install chromium`. Run `npm test` for unit tests and `npm run e2e` after building for browser tests. [Benchmark instructions](benchmarks/METHOD.md) cover the optional competitor downloads and live visits.
 
-Twitch protection can request alternate playback directly from Twitch using signed-out or current Twitch session headers. The [24 built-in sources](extension/filters.js) and user subscriptions are fetched over HTTPS. List providers receive the connection IP address. Filter downloads omit credentials and referrers. Optional SponsorBlock queries send a four-character video ID hash prefix to sponsor.ajay.app. User scripts can make their own requests. Filter data, settings, imported files and aggregate counters stay in local storage. Recent request URLs and per-tab counters use browser session storage. The current hostname for the site counter is kept with the count while the tab is on that site.
-
-| Capability | Purpose |
-| --- | --- |
-| declarativeNetRequest | Browser-native subresource blocking |
-| declarativeNetRequestFeedback | Match events for unpacked statistics |
-| storage and unlimitedStorage | Settings, imported files, filter snapshot and counters |
-| favicon | Retrieve the tab icon from Chrome’s local favicon cache |
-| scripting | Element picker |
-| userScripts | User-provided JavaScript on chosen hosts |
-| privacy | WebRTC, hyperlink auditing and supported browser ad settings |
-| alarms | Six-hour checks for due refreshes |
-| HTTP and HTTPS host access | Redirect listed scam sites to local warnings and fetch filter lists |
-| HTTP and HTTPS content scripts | Hostname for the toolbar, page cosmetics and popup control |
-
-## Development
-
-Use Node.js 24 and npm. The build is a local copy with the license included. Only browser testing and regenerating PNG icons require Playwright. From the project root run
-
-```sh
-npm ci
+### Load Unpacked (Development)
+```bash
 npm run build
-npm test
-npx playwright install chromium --no-shell
-npm run e2e
 ```
+Open `chrome://extensions` (or `edge://extensions`), enable **Developer mode**, click **Load unpacked**, and select `dist/LumaBlock`.
 
-Load `dist/LumaBlock` after building. Rebuild after edits, reload the extension in the extensions manager and refresh test pages. To work directly on source load `extension` instead. For Windows packaging run `Compress-Archive -Path dist/LumaBlock/* -DestinationPath dist/Veyl.zip -Force` before loading the build in a browser.
+### Store Package (Chrome Web Store / Edge Add-ons)
+```bash
+npm run pack:store
+```
+Outputs a locally checked submission package at `dist/VeltGuard-v<version>-store.zip` (automatically strips dev-only `declarativeNetRequestFeedback`, verifies MV3 CSP, checks `use_dynamic_url`, scans for dynamic code execution, and bundles `LICENSE`, `PRIVACY.md`, and `TERMS.md`).
 
-Tests use an isolated temporary Chromium profile and a loopback HTTP fixture with browser-local hostname mappings. They verify request delivery at the server, popup denial, cosmetic hiding, counts, UI controls including the real action popup, refresh failure, due alarms and restart persistence. Screenshots go to ignored `output/`. Set `$env:LIVE='1'` in PowerShell before running the browser suite to include a real subscription download. The tests never use the user's browser profile. Unit tests cover parsing, limits, hostname validation, precedence and history retention.
+### Full Release Verification
+```bash
+npm run release
+```
+Runs unit tests, builds both bundles and runs selected browser and memory checks. The development build uses Chrome network debug feedback for detailed statistics. The store package omits that permission. Detailed logs and counts can differ between packages.
 
-Run `node tests/memory.mjs` after building to measure retained background-worker JavaScript heap after garbage collection, rule reads during toggles and cold toggle times. Optionally pass an unpacked extension path to compare builds. The measurement excludes Chrome's native filtering engine and page memory. The worker keeps rule IDs and a weak reference to parsed filters. It loads the separate source index for custom list selections.
+## Legal & Privacy
 
-Run `npm run refresh` to replace the bundled snapshot after review, and `node scripts/icons.mjs` to regenerate the PNG icons from the SVG. Filter updates in an installed extension change only its local cache. Code upgrades require replacing files and reloading the extension.
-
-## Boundaries and troubleshooting
-
-The importer supports plain domains and third-party domain conditions. Additional targeted paths and ad providers are in core.js. Unsupported exceptions may cause breakage. First-party ads, sponsored segments, activated popunders and ads embedded inside media may remain. Twitch ads may still play when a matching alternative is unavailable. The [YouTube beta](docs/youtube.md) handles supported ad schedules and visible skip controls. Server-inserted ads may remain. If a page breaks, pause for that site and reload. If updating fails, the last accepted rules remain available. Check the Protection panel and retry later.
-
-Statistics count matched requests and popup interventions. A single visible ad can make multiple requests. Cosmetic hiding adds no counts. [Chrome limits the debug match event to unpacked extensions](https://developer.chrome.com/docs/extensions/reference/api/declarativeNetRequest#event-onRuleMatchedDebug). A store build needs a different counter before release.
-
-## Further reading
-
-[Architecture](docs/architecture.md) · [Filter maintenance](docs/filters.md) · [Page protection](docs/content.md) · [Roadmap](docs/roadmap.md)
-
-Veyl is distributed under [GNU GPL version 3](LICENSE). EasyList and EasyPrivacy are used under GPL version 3 or later. See [filter attribution](extension/data/NOTICE.md) for authorship and modifications. The bundled TwitchAdSolutions code retains its [MIT license](extension/data/TwitchAdSolutions-LICENSE.txt). Playwright is a development dependency licensed under Apache 2.0 and is excluded from the extension.
+- [Privacy Policy (EN / DE)](PRIVACY.md)
+- [Terms of Use (EN / DE)](TERMS.md)
+- [License (GPL-3.0-only)](LICENSE)
+- [Third-Party Filter Attributions](extension/data/NOTICE.md)

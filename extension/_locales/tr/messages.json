@@ -1,0 +1,146 @@
+{
+  "extDesc": {
+    "message": "Yerel kontrol ve gizli istatistiklerle reklamları, izleyicileri ve açılır pencereleri engelleyin."
+  },
+  "navDashboard": {
+    "message": "Pano"
+  },
+  "navOverview": {
+    "message": "Genel Bakış"
+  },
+  "navProtection": {
+    "message": "Koruma"
+  },
+  "navSecurity": {
+    "message": "Güvenlik"
+  },
+  "navFiltering": {
+    "message": "Filtreleme"
+  },
+  "navFilterLists": {
+    "message": "Filtre listeleri"
+  },
+  "navPicked": {
+    "message": "Gizlenen öğeler"
+  },
+  "navTools": {
+    "message": "Araçlar"
+  },
+  "navAdvanced": {
+    "message": "Gelişmiş"
+  },
+  "navPreferences": {
+    "message": "Tercihler"
+  },
+  "globalProtection": {
+    "message": "Genel koruma"
+  },
+  "currentSite": {
+    "message": "Mevcut site"
+  },
+  "blockedOnSite": {
+    "message": "Bu sitede engellenen"
+  },
+  "blockedAllTime": {
+    "message": "Toplam engellenen"
+  },
+  "pickElement": {
+    "message": "Öğe seç"
+  },
+  "openSettings": {
+    "message": "Ayarları aç"
+  },
+  "allTimeBlocks": {
+    "message": "Toplam engel"
+  },
+  "activeRules": {
+    "message": "Aktif kurallar"
+  },
+  "listedDomains": {
+    "message": "Listelenen alan adları"
+  },
+  "securityLayers": {
+    "message": "Güvenlik katmanları"
+  },
+  "blockingActivity": {
+    "message": "Engelleme etkinliği"
+  },
+  "byCategory": {
+    "message": "Kategoriye göre"
+  },
+  "manageProtection": {
+    "message": "Korumayı yönet"
+  },
+  "viewRequestLog": {
+    "message": "İstek günlüğü"
+  },
+  "protectionPresets": {
+    "message": "Koruma profilleri"
+  },
+  "presetMinimal": {
+    "message": "Minimal"
+  },
+  "presetStandard": {
+    "message": "Standart"
+  },
+  "presetStrict": {
+    "message": "Sıkı"
+  },
+  "runSecurityCheck": {
+    "message": "Güvenlik kontrolü"
+  },
+  "securityOverview": {
+    "message": "Güvenlik özeti"
+  },
+  "addList": {
+    "message": "Liste ekle"
+  },
+  "updateAll": {
+    "message": "Tümünü güncelle"
+  },
+  "builtinLists": {
+    "message": "Yerleşik listeler"
+  },
+  "customLists": {
+    "message": "Özel listeler"
+  },
+  "regionalListsTitle": {
+    "message": "Bölgesel ve dil listeleri"
+  },
+  "regionalListsDesc": {
+    "message": "İsteğe bağlı dile özel filtre listeleri. Yalnızca etkinleştirildiğinde indirilir ve otomatik güncellenir."
+  },
+  "advancedListsTitle": {
+    "message": "Gelişmiş listeler"
+  },
+  "myFilters": {
+    "message": "Filtrelerim"
+  },
+  "applyChanges": {
+    "message": "Değişiklikleri uygula"
+  },
+  "revert": {
+    "message": "Geri al"
+  },
+  "appearance": {
+    "message": "Görünüm"
+  },
+  "languageLabel": {
+    "message": "Dil"
+  },
+  "languageAuto": {
+    "message": "Otomatik (Tarayıcı)"
+  },
+  "backupRestore": {
+    "message": "Yedekle ve geri yükle"
+  },
+  "exportSettings": {
+    "message": "Ayarları dışa aktar"
+  },
+  "importSettings": {
+    "message": "Ayarları içe aktar"
+  },
+  "clearStats": {
+    "message": "İstatistikleri temizle"
+  }
+}

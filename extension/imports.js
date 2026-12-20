@@ -48,7 +48,10 @@ function parseProcedural(rawSelector) {
     }
     if (depth !== 0) return null
     const arg = rest.slice(m[0].length, i - 1).trim()
-    if ((op === 'has-text' || op === 'matches-path') && !arg) return null
+    if (op === 'has-text' || op === 'matches-path') {
+      if (!arg || arg.length > 100) return null
+      if (arg.startsWith('/') && arg.lastIndexOf('/') > 0 && /\([^)]*[+*][^)]*\)[+*]/.test(arg)) return null
+    }
     if (op === 'min-text-length' && !/^\d{1,6}$/.test(arg)) return null
     if (op === 'remove' && arg) return null
     if (op === 'upward' && (!arg || (!/^[1-9]\d?$/.test(arg) && !validSelector(arg)))) return null
@@ -103,6 +106,33 @@ function parseScriptlet(expr) {
     const flags = rawArgs[2] || ''
     if (rawArgs.length > 3 || (flags && flags !== 'stay') || (selector && !validSelector(selector))) return null
     return {kind: (fn === 'remove-class' || fn === 'rc') ? 'rc' : 'ra', token, selector, ...(flags ? {stay:true} : {})}
+  }
+  if (fn === 'json-prune') {
+    const rawPaths = (rawArgs[0] || '').replace(/^['"]|['"]$/g, '').split(/\s+/).filter(Boolean)
+    if (!rawPaths.length || rawPaths.length > 10 || rawPaths.some(p => !safePropPath(p))) return null
+    return {kind:'json-prune', paths:rawPaths}
+  }
+  if (fn === 'no-fetch-if' || fn === 'nofif') {
+    const needle = (rawArgs[0] || '').replace(/^['"]|['"]$/g, '')
+    if (!needle || needle.length > 100 || (needle.startsWith('/') && needle.endsWith('/'))) return null
+    return {kind:'no-fetch-if', needle}
+  }
+  if (fn === 'no-xhr-if' || fn === 'noxif') {
+    const needle = (rawArgs[0] || '').replace(/^['"]|['"]$/g, '')
+    if (!needle || needle.length > 100 || (needle.startsWith('/') && needle.endsWith('/'))) return null
+    return {kind:'no-xhr-if', needle}
+  }
+  if (fn === 'no-window-open-if' || fn === 'nowoif') {
+    const needle = (rawArgs[0] || '').replace(/^['"]|['"]$/g, '')
+    if (needle.length > 100 || (needle.startsWith('/') && needle.endsWith('/'))) return null
+    return {kind:'nowoif', needle}
+  }
+  if (fn === 'set-attr' || fn === 'sa') {
+    const selector = (rawArgs[0] || '').replace(/^['"]|['"]$/g, '')
+    const attr = (rawArgs[1] || '').replace(/^['"]|['"]$/g, '')
+    const value = (rawArgs[2] || '').replace(/^['"]|['"]$/g, '')
+    if (!selector || !validSelector(selector) || !/^[a-zA-Z][a-zA-Z0-9_-]{0,48}$/.test(attr) || /^on/i.test(attr) || attr === 'style' || attr === 'src' || attr === 'href' || value.length > 64) return null
+    return {kind:'sa', selector, attr, value}
   }
   return null
 }
@@ -245,7 +275,7 @@ export function parseList(text) {
   }
 }
 
-export function change(items, {action, id, kind, name, text, host, enabled, url, strictId}) {
+export function change(items, {action, id, kind, name, text, host, enabled, url, strictId, regionalId}) {
   if (action === 'add') {
     const cleanName = typeof name === 'string' ? name.trim() : ''
     if (!['list', 'script'].includes(kind) || !cleanName || cleanName.length > 255 ||
@@ -259,7 +289,7 @@ export function change(items, {action, id, kind, name, text, host, enabled, url,
       Object.assign(item, {host: normalize(host), code: text, bytes})
     } else {
       if (strictId) Object.assign(item, parseStrict(strictId,url,text), {strictId})
-      else Object.assign(item, parseList(text))
+      else Object.assign(item, parseList(text), ...(regionalId ? [{regionalId}] : []))
       if (url) Object.assign(item, {url, updated: Date.now(), error: ''})
     }
     if (items.some(i => i.kind === kind && ((url && i.url === url) || (!url && i.name === cleanName && i.host === item.host))))

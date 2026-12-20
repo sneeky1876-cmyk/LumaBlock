@@ -1,0 +1,146 @@
+{
+  "extDesc": {
+    "message": "Blokkeer advertenties, trackers en pop-ups met lokale controle en privéstatistieken."
+  },
+  "navDashboard": {
+    "message": "Dashboard"
+  },
+  "navOverview": {
+    "message": "Overzicht"
+  },
+  "navProtection": {
+    "message": "Bescherming"
+  },
+  "navSecurity": {
+    "message": "Beveiliging"
+  },
+  "navFiltering": {
+    "message": "Filteren"
+  },
+  "navFilterLists": {
+    "message": "Filterlijsten"
+  },
+  "navPicked": {
+    "message": "Verborgen elementen"
+  },
+  "navTools": {
+    "message": "Hulpmiddelen"
+  },
+  "navAdvanced": {
+    "message": "Geavanceerd"
+  },
+  "navPreferences": {
+    "message": "Voorkeuren"
+  },
+  "globalProtection": {
+    "message": "Algemene bescherming"
+  },
+  "currentSite": {
+    "message": "Huidige site"
+  },
+  "blockedOnSite": {
+    "message": "Geblokkeerd op deze site"
+  },
+  "blockedAllTime": {
+    "message": "Totaal geblokkeerd"
+  },
+  "pickElement": {
+    "message": "Element kiezen"
+  },
+  "openSettings": {
+    "message": "Instellingen openen"
+  },
+  "allTimeBlocks": {
+    "message": "Totaal geblokkeerd"
+  },
+  "activeRules": {
+    "message": "Actieve regels"
+  },
+  "listedDomains": {
+    "message": "Domeinen in lijst"
+  },
+  "securityLayers": {
+    "message": "Beveiligingslagen"
+  },
+  "blockingActivity": {
+    "message": "Blokkeeractiviteit"
+  },
+  "byCategory": {
+    "message": "Per categorie"
+  },
+  "manageProtection": {
+    "message": "Bescherming beheren"
+  },
+  "viewRequestLog": {
+    "message": "Verzoekenlogboek"
+  },
+  "protectionPresets": {
+    "message": "Beschermingsprofielen"
+  },
+  "presetMinimal": {
+    "message": "Minimaal"
+  },
+  "presetStandard": {
+    "message": "Standaard"
+  },
+  "presetStrict": {
+    "message": "Strikt"
+  },
+  "runSecurityCheck": {
+    "message": "Beveiligingscheck"
+  },
+  "securityOverview": {
+    "message": "Beveiligingsoverzicht"
+  },
+  "addList": {
+    "message": "Lijst toevoegen"
+  },
+  "updateAll": {
+    "message": "Alles bijwerken"
+  },
+  "builtinLists": {
+    "message": "Ingebouwde lijsten"
+  },
+  "customLists": {
+    "message": "Aangepaste lijsten"
+  },
+  "regionalListsTitle": {
+    "message": "Regionale & taallijsten"
+  },
+  "regionalListsDesc": {
+    "message": "Optionele taalspecifieke lijsten. Worden alleen gedownload wanneer ingeschakeld en automatisch bijgewerkt."
+  },
+  "advancedListsTitle": {
+    "message": "Geavanceerde lijsten"
+  },
+  "myFilters": {
+    "message": "Mijn filters"
+  },
+  "applyChanges": {
+    "message": "Toepassen"
+  },
+  "revert": {
+    "message": "Ongedaan maken"
+  },
+  "appearance": {
+    "message": "Weergave"
+  },
+  "languageLabel": {
+    "message": "Taal"
+  },
+  "languageAuto": {
+    "message": "Automatisch (Browser)"
+  },
+  "backupRestore": {
+    "message": "Back-up & herstel"
+  },
+  "exportSettings": {
+    "message": "Instellingen exporteren"
+  },
+  "importSettings": {
+    "message": "Instellingen importeren"
+  },
+  "clearStats": {
+    "message": "Statistieken wissen"
+  }
+}

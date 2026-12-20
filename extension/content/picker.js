@@ -242,6 +242,11 @@
         cursor:pointer;white-space:nowrap;flex-shrink:0;
         transition:background 110ms ease,opacity 110ms ease;
       }
+      .sel-row{display:flex;gap:6px;align-items:center}
+      .sel-row input{flex:1;min-width:0}
+      .mini-btn{height:28px;padding:0 9px;border:1px solid rgba(255,255,255,.14);border-radius:7px;background:rgba(255,255,255,.06);color:#e2e8f0;font-size:11px;font-weight:600;cursor:pointer;flex-shrink:0}
+      .mini-btn:hover:not(:disabled){background:rgba(255,255,255,.14);color:#fff}
+      .mini-btn:disabled{opacity:.35;cursor:not-allowed}
       .hide:hover:not(:disabled){background:#fff}
       .hide:disabled{opacity:.35;cursor:not-allowed}
     </style>
@@ -250,7 +255,11 @@
     <div class="tag"></div>
     <div class="dock" id="dock">
       <div class="drawer" id="drawer" hidden>
-        <input type="text" id="sel" placeholder="CSS selector…" spellcheck="false" autocomplete="off">
+        <div class="sel-row">
+          <input type="text" id="sel" placeholder="CSS selector…" spellcheck="false" autocomplete="off">
+          <button class="mini-btn" id="copy-sel" type="button" title="Copy selector">Copy</button>
+          <button class="mini-btn" id="undo-zap" type="button" title="Undo last zap" hidden>Undo zap</button>
+        </div>
         <div class="chips" id="chips"></div>
       </div>
       <div class="pill" id="pill">
@@ -299,6 +308,13 @@
   const editBtn = shadow.querySelector('#edit');
   const hideBtn = shadow.querySelector('#hide');
   const cancelBtn = shadow.querySelector('#cancel');
+  const copyBtn = shadow.querySelector('#copy-sel');
+  const undoZapBtn = shadow.querySelector('#undo-zap');
+  const syncUndoZap = () => {
+    const zapped = window.__lumablockLastZap;
+    undoZapBtn.hidden = !(Array.isArray(zapped) && zapped.length > 0);
+  };
+  syncUndoZap();
 
   let target = null;
   let locked = false;
@@ -558,16 +574,39 @@
   upBtn.onclick = stepParent;
   downBtn.onclick = stepChild;
   previewBtn.onclick = () => setPreview(!previewing);
-  zapBtn.onclick = () => {
+  copyBtn.onclick = async () => {
     const sel = input.value.trim();
     if (!sel) return;
     try {
+      await navigator.clipboard.writeText(sel);
+      copyBtn.textContent = 'Copied';
+      setTimeout(() => { copyBtn.textContent = 'Copy'; }, 1200);
+    } catch {}
+  };
+  undoZapBtn.onclick = () => {
+    const zapped = window.__lumablockLastZap;
+    if (!Array.isArray(zapped)) return;
+    for (const {node, prev, prio} of zapped) {
+      if (!node || !node.isConnected) continue;
+      if (prev) node.style.setProperty('display', prev, prio);
+      else node.style.removeProperty('display');
+    }
+    window.__lumablockLastZap = [];
+    syncUndoZap();
+  };
+  zapBtn.onclick = () => {
+    const sel = input.value.trim();
+    if (!sel) return;
+    const saved = [];
+    try {
       for (const node of document.querySelectorAll(sel)) {
         if (node !== container && !container.contains(node)) {
+          saved.push({node, prev: node.style.getPropertyValue('display'), prio: node.style.getPropertyPriority('display')});
           node.style.setProperty('display', 'none', 'important');
         }
       }
     } catch {}
+    if (saved.length) window.__lumablockLastZap = saved;
     cleanup();
   };
   cancelBtn.onclick = cleanup;

@@ -1,11 +1,12 @@
 import {chromium} from 'playwright'
 import {resolve} from 'node:path'
 import {readFile} from 'node:fs/promises'
+import {gunzipSync} from 'node:zlib'
 import {createServer} from 'node:http'
 import assert from 'node:assert/strict'
 
 const path = resolve('dist/LumaBlock')
-const {cosmeticsBySource} = JSON.parse(await readFile(path + '/data/domains.json'))
+const {cosmeticsBySource} = JSON.parse(gunzipSync(await readFile(path + '/data/domains.json.gz')))
 // Derive a unique selector from the installed lists so the fixture survives feed updates.
 const entries = Object.entries(cosmeticsBySource)
 let sample

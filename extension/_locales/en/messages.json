@@ -1,0 +1,146 @@
+{
+  "extDesc": {
+    "message": "Block ads, trackers and intrusive pop-ups with local controls and private statistics."
+  },
+  "navDashboard": {
+    "message": "Dashboard"
+  },
+  "navOverview": {
+    "message": "Overview"
+  },
+  "navProtection": {
+    "message": "Protection"
+  },
+  "navSecurity": {
+    "message": "Security"
+  },
+  "navFiltering": {
+    "message": "Filtering"
+  },
+  "navFilterLists": {
+    "message": "Filter lists"
+  },
+  "navPicked": {
+    "message": "Picked elements"
+  },
+  "navTools": {
+    "message": "Tools"
+  },
+  "navAdvanced": {
+    "message": "Advanced"
+  },
+  "navPreferences": {
+    "message": "Preferences"
+  },
+  "globalProtection": {
+    "message": "Global protection"
+  },
+  "currentSite": {
+    "message": "Current site"
+  },
+  "blockedOnSite": {
+    "message": "Blocked on this site"
+  },
+  "blockedAllTime": {
+    "message": "Blocked all time"
+  },
+  "pickElement": {
+    "message": "Pick element"
+  },
+  "openSettings": {
+    "message": "Open settings"
+  },
+  "allTimeBlocks": {
+    "message": "All-time blocks"
+  },
+  "activeRules": {
+    "message": "Active rules"
+  },
+  "listedDomains": {
+    "message": "Listed domains"
+  },
+  "securityLayers": {
+    "message": "Security layers"
+  },
+  "blockingActivity": {
+    "message": "Blocking activity"
+  },
+  "byCategory": {
+    "message": "By category"
+  },
+  "manageProtection": {
+    "message": "Manage protection"
+  },
+  "viewRequestLog": {
+    "message": "View request log"
+  },
+  "protectionPresets": {
+    "message": "Protection presets"
+  },
+  "presetMinimal": {
+    "message": "Minimal"
+  },
+  "presetStandard": {
+    "message": "Standard"
+  },
+  "presetStrict": {
+    "message": "Strict"
+  },
+  "runSecurityCheck": {
+    "message": "Run security check"
+  },
+  "securityOverview": {
+    "message": "Security overview"
+  },
+  "addList": {
+    "message": "Add list"
+  },
+  "updateAll": {
+    "message": "Update all"
+  },
+  "builtinLists": {
+    "message": "Built-in lists"
+  },
+  "customLists": {
+    "message": "Custom lists"
+  },
+  "regionalListsTitle": {
+    "message": "Regional & language lists"
+  },
+  "regionalListsDesc": {
+    "message": "Optional language-specific ad and annoyance lists. Each list downloads only when enabled and updates automatically."
+  },
+  "advancedListsTitle": {
+    "message": "Advanced lists"
+  },
+  "myFilters": {
+    "message": "My filters"
+  },
+  "applyChanges": {
+    "message": "Apply changes"
+  },
+  "revert": {
+    "message": "Revert"
+  },
+  "appearance": {
+    "message": "Appearance"
+  },
+  "languageLabel": {
+    "message": "Language"
+  },
+  "languageAuto": {
+    "message": "Auto (Browser)"
+  },
+  "backupRestore": {
+    "message": "Backup & restore"
+  },
+  "exportSettings": {
+    "message": "Export settings"
+  },
+  "importSettings": {
+    "message": "Import settings"
+  },
+  "clearStats": {
+    "message": "Clear statistics"
+  }
+}

@@ -1,0 +1,146 @@
+{
+  "extDesc": {
+    "message": "로컬 제어와 비공개 통계로 광고, 추적기 및 팝업을 차단합니다."
+  },
+  "navDashboard": {
+    "message": "대시보드"
+  },
+  "navOverview": {
+    "message": "개요"
+  },
+  "navProtection": {
+    "message": "보호"
+  },
+  "navSecurity": {
+    "message": "보안"
+  },
+  "navFiltering": {
+    "message": "필터링"
+  },
+  "navFilterLists": {
+    "message": "필터 목록"
+  },
+  "navPicked": {
+    "message": "숨긴 요소"
+  },
+  "navTools": {
+    "message": "도구"
+  },
+  "navAdvanced": {
+    "message": "고급"
+  },
+  "navPreferences": {
+    "message": "환경설정"
+  },
+  "globalProtection": {
+    "message": "전체 보호"
+  },
+  "currentSite": {
+    "message": "현재 사이트"
+  },
+  "blockedOnSite": {
+    "message": "이 사이트에서 차단됨"
+  },
+  "blockedAllTime": {
+    "message": "누적 차단 수"
+  },
+  "pickElement": {
+    "message": "요소 선택"
+  },
+  "openSettings": {
+    "message": "설정 열기"
+  },
+  "allTimeBlocks": {
+    "message": "누적 차단"
+  },
+  "activeRules": {
+    "message": "활성 규칙"
+  },
+  "listedDomains": {
+    "message": "등록된 도메인"
+  },
+  "securityLayers": {
+    "message": "보안 계층"
+  },
+  "blockingActivity": {
+    "message": "차단 활동"
+  },
+  "byCategory": {
+    "message": "카테고리별"
+  },
+  "manageProtection": {
+    "message": "보호 관리"
+  },
+  "viewRequestLog": {
+    "message": "요청 로그 보기"
+  },
+  "protectionPresets": {
+    "message": "보호 프리셋"
+  },
+  "presetMinimal": {
+    "message": "최소"
+  },
+  "presetStandard": {
+    "message": "표준"
+  },
+  "presetStrict": {
+    "message": "엄격"
+  },
+  "runSecurityCheck": {
+    "message": "보안 검사 실행"
+  },
+  "securityOverview": {
+    "message": "보안 개요"
+  },
+  "addList": {
+    "message": "목록 추가"
+  },
+  "updateAll": {
+    "message": "모두 업데이트"
+  },
+  "builtinLists": {
+    "message": "기본 목록"
+  },
+  "customLists": {
+    "message": "사용자 지정 목록"
+  },
+  "regionalListsTitle": {
+    "message": "지역 및 언어 목록"
+  },
+  "regionalListsDesc": {
+    "message": "언어별 선택적 필터 목록입니다. 활성화할 때만 다운로드되며 자동으로 업데이트됩니다."
+  },
+  "advancedListsTitle": {
+    "message": "고급 목록"
+  },
+  "myFilters": {
+    "message": "내 필터"
+  },
+  "applyChanges": {
+    "message": "변경 사항 적용"
+  },
+  "revert": {
+    "message": "되돌리기"
+  },
+  "appearance": {
+    "message": "테마"
+  },
+  "languageLabel": {
+    "message": "언어"
+  },
+  "languageAuto": {
+    "message": "자동 (브라우저)"
+  },
+  "backupRestore": {
+    "message": "백업 및 복원"
+  },
+  "exportSettings": {
+    "message": "설정 내보내기"
+  },
+  "importSettings": {
+    "message": "설정 가져오기"
+  },
+  "clearStats": {
+    "message": "통계 지우기"
+  }
+}

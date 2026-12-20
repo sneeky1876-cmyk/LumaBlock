@@ -26,6 +26,10 @@ export const sources = [
   ["HaGeZi's Apple Tracker",'trackers',hagezi+'native.apple.txt',50],
   ["HaGeZi's Amazon Tracker",'trackers',hagezi+'native.amazon.txt',200],
   ['uBlock filters – Unbreak','unbreak',uassets+'unbreak.txt',0,'! Title: uBlock₀ filters – Unbreak'],
+  ['uBlock filters – Quick fixes','unbreak',uassets+'quick-fixes.txt',0,'uBlock'],
+  ['uBlock filters – Resource abuse','scams',uassets+'resource-abuse.txt',0,'uBlock'],
+  ["HaGeZi's Samsung Tracker",'trackers',hagezi+'native.samsung.txt',50],
+  ["HaGeZi's Xiaomi Tracker",'trackers',hagezi+'native.xiaomi.txt',50],
   ['EasyList Germany','ads','https://easylist.to/easylistgermany/easylistgermany.txt',0,'EasyList Germany'],
   ['AdGuard Other Annoyances filter','annoyances',adguard+'21.txt',0,'AdGuard Other Annoyances']
 ]
@@ -55,12 +59,25 @@ function validHost(domain) {
     /^(?:[a-z]{2,63}|xn--[a-z0-9-]+)$/.test(labels.at(-1));
 }
 
-export function parseExtras(text, category, subPaths, scopedAllow, siteCosmetics, cosState) {
+export function parseExtras(text, category, subPaths, scopedAllow, siteCosmetics, cosState, cosmeticExceptions) {
   const wantPaths = category === 'ads' || category === 'trackers';
   const wantCosmetics = Boolean(siteCosmetics) && (category === 'ads' || category === 'annoyances');
   for (const raw of text.split('\n')) {
     const line = raw.trim();
     if (!line || line[0] === '!') continue;
+    if (line.includes('#@#')) {
+      if (cosmeticExceptions) {
+        const idx = line.indexOf('#@#');
+        if (idx > 0) {
+          const sel = line.slice(idx + 3).trim();
+          const hosts = line.slice(0, idx).split(',').map(h => h.trim().toLowerCase());
+          if (sel && sel.length <= 140 && hosts.length <= 6 && hosts.every(h => h && !h.startsWith('~') && validHost(h))) {
+            for (const h of hosts) (cosmeticExceptions[h] ??= new Set()).add(sel);
+          }
+        }
+      }
+      continue;
+    }
     if (line.includes('##')) {
       if (!wantCosmetics || (cosState && cosState.count >= MAX_SITE_COSMETICS)) continue;
       if (line.includes('#@#') || line.includes('#?#') || line.includes('#$#') || line.includes('#%#')) continue;
@@ -179,6 +196,11 @@ export function parseDomains(text, thirdParty, allow, includeDoc = false) {
 export async function fetchList(url, maxBytes = 8 * 1024 * 1024, title = 'Filter list') {
   const parsed = new URL(url)
   if (parsed.protocol !== 'https:') throw new Error('Use an HTTPS URL.')
+  const h = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '')
+  if (h === 'localhost' || h === '::1' || h === '0.0.0.0' || h.endsWith('.local') || h.endsWith('.internal') ||
+      /^(?:127\.|10\.|192\.168\.|169\.254\.|172\.(?:1[6-9]|2\d|3[01])\.)/.test(h)) {
+    throw new Error('Private or local network URLs are not allowed.')
+  }
   const response = await fetch(parsed.href, {
     credentials: 'omit',
     referrerPolicy: 'no-referrer',
@@ -222,10 +244,11 @@ async function readSource([title,category,url,min,altHeader]) {
   const subPaths = []
   const scopedAllow = []
   const siteCosmetics = {}
+  const cosmeticExceptions = {}
   const cosState = {count: 0}
-  parseExtras(text, category, subPaths, scopedAllow, siteCosmetics, cosState)
+  parseExtras(text, category, subPaths, scopedAllow, siteCosmetics, cosState, cosmeticExceptions)
   if (domains.size < min) throw new Error('Incomplete ' + title + ' list.')
-  return {title,category,domains,third,allow,subPaths,scopedAllow,siteCosmetics}
+  return {title,category,domains,third,allow,subPaths,scopedAllow,siteCosmetics,cosmeticExceptions}
 }
 
 export async function download() {
@@ -241,12 +264,17 @@ export async function download() {
   const allScopedAllow = []
   const seenScopedAllow = new Set()
   const allSiteCosmetics = {}
+  const allCosmeticExceptions = {}
   const cosmeticsBySource = {}
   let totalCosmetics = 0
   // Limit peak memory from decompression and parsing.
   for (let i=0; i<sources.length; i+=2) {
     const pair = await Promise.all(sources.slice(i,i+2).map(readSource))
-    for (const {title,category,domains,third,allow,subPaths,scopedAllow,siteCosmetics} of pair) {
+    for (const {title,category,domains,third,allow,subPaths,scopedAllow,siteCosmetics,cosmeticExceptions} of pair) {
+      for (const [h, set] of Object.entries(cosmeticExceptions || {})) {
+        const dest = allCosmeticExceptions[h] ??= new Set()
+        for (const s of set) dest.add(s)
+      }
       const hasThird = Boolean(groups[category+'Third']) || category === 'popupHosts'
       const dedupPaths = []
       for (const p of subPaths) {
@@ -294,6 +322,19 @@ export async function download() {
       for (const host of allow) groups.allow.add(host)
     }
   }
+  // Honor #@#-scoped cosmetic exceptions (e.g. from uBlock Unbreak and EasyList).
+  for (const [host, exc] of Object.entries(allCosmeticExceptions)) {
+    if (allSiteCosmetics[host]) {
+      allSiteCosmetics[host] = allSiteCosmetics[host].filter(s => !exc.has(s))
+      if (!allSiteCosmetics[host].length) delete allSiteCosmetics[host]
+    }
+    for (const owned of Object.values(cosmeticsBySource)) {
+      if (owned[host]) {
+        owned[host] = owned[host].filter(s => !exc.has(s))
+        if (!owned[host].length) delete owned[host]
+      }
+    }
+  }
   const result = {counts,bySource,subPaths:allSubPaths,scopedAllow:allScopedAllow,siteCosmetics:allSiteCosmetics,cosmeticsBySource,updated:Date.now()}
   const seen = new Set()
   for (const [key,domains] of Object.entries(groups)) {
@@ -304,14 +345,65 @@ export async function download() {
   return result
 }
 
-export async function bundled(needSources = true) {
-  const response = await fetch(chrome.runtime.getURL('data/domains.json'));
+async function fetchBundledJson(name) {
+  try {
+    const gz = await fetch(chrome.runtime.getURL('data/' + name + '.gz'));
+    if (gz.ok && gz.body) {
+      return await new Response(gz.body.pipeThrough(new DecompressionStream('gzip'))).json();
+    }
+  } catch {}
+  const response = await fetch(chrome.runtime.getURL('data/' + name));
   if (!response.ok) throw new Error('Bundled filters unavailable.');
-  const data = await response.json();
+  return response.json();
+}
+
+const POOL_KEYS = [
+  'ads', 'trackers', 'extended', 'scams', 'popupHosts', 'annoyances',
+  'adsThird', 'trackersThird', 'annoyancesThird', 'allow'
+];
+
+function unpackBySource(raw, data) {
+  if (!raw || raw.v !== 2 || !raw.sources) return raw;
+  const pool = [];
+  const seen = new Set();
+  for (const key of POOL_KEYS) {
+    for (const d of data[key] || []) {
+      if (!seen.has(d)) { seen.add(d); pool.push(d); }
+    }
+  }
+  for (const d of raw.extras || []) pool.push(d);
+  const decodeArr = deltas => {
+    const out = [];
+    let cur = 0;
+    for (const delta of deltas || []) {
+      cur += delta;
+      if (pool[cur] !== undefined) out.push(pool[cur]);
+    }
+    return out;
+  };
+  const bySource = {};
+  for (const [title, entry] of Object.entries(raw.sources)) {
+    bySource[title] = {
+      category: entry.category,
+      domains: decodeArr(entry.d),
+      third: decodeArr(entry.t),
+      allow: decodeArr(entry.a),
+      subPaths: entry.subPaths || [],
+      scopedAllow: entry.scopedAllow || []
+    };
+  }
+  return bySource;
+}
+
+export async function bundled(needSources = true) {
+  const data = await fetchBundledJson('domains.json');
   if (needSources && !data.bySource) {
-    const source = await fetch(chrome.runtime.getURL('data/sources.json'));
-    if (!source.ok) throw Error('Bundled source index unavailable.');
-    data.bySource = await source.json();
+    try {
+      const raw = await fetchBundledJson('sources.json');
+      data.bySource = unpackBySource(raw, data);
+    } catch {
+      throw Error('Bundled source index unavailable.');
+    }
   }
   return data;
 }

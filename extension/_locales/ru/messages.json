@@ -1,0 +1,146 @@
+{
+  "extDesc": {
+    "message": "Блокируйте рекламу, трекеры и всплывающие окна с локальным контролем и приватной статистикой."
+  },
+  "navDashboard": {
+    "message": "Панель"
+  },
+  "navOverview": {
+    "message": "Обзор"
+  },
+  "navProtection": {
+    "message": "Защита"
+  },
+  "navSecurity": {
+    "message": "Безопасность"
+  },
+  "navFiltering": {
+    "message": "Фильтрация"
+  },
+  "navFilterLists": {
+    "message": "Списки фильтров"
+  },
+  "navPicked": {
+    "message": "Скрытые элементы"
+  },
+  "navTools": {
+    "message": "Инструменты"
+  },
+  "navAdvanced": {
+    "message": "Расширенные"
+  },
+  "navPreferences": {
+    "message": "Настройки"
+  },
+  "globalProtection": {
+    "message": "Глобальная защита"
+  },
+  "currentSite": {
+    "message": "Текущий сайт"
+  },
+  "blockedOnSite": {
+    "message": "Заблокировано на сайте"
+  },
+  "blockedAllTime": {
+    "message": "Заблокировано всего"
+  },
+  "pickElement": {
+    "message": "Выбрать элемент"
+  },
+  "openSettings": {
+    "message": "Открыть настройки"
+  },
+  "allTimeBlocks": {
+    "message": "Всего заблокировано"
+  },
+  "activeRules": {
+    "message": "Активные правила"
+  },
+  "listedDomains": {
+    "message": "Доменов в списках"
+  },
+  "securityLayers": {
+    "message": "Уровни защиты"
+  },
+  "blockingActivity": {
+    "message": "Активность блокировки"
+  },
+  "byCategory": {
+    "message": "По категориям"
+  },
+  "manageProtection": {
+    "message": "Управление защитой"
+  },
+  "viewRequestLog": {
+    "message": "Журнал запросов"
+  },
+  "protectionPresets": {
+    "message": "Профили защиты"
+  },
+  "presetMinimal": {
+    "message": "Минимальный"
+  },
+  "presetStandard": {
+    "message": "Стандартный"
+  },
+  "presetStrict": {
+    "message": "Строгий"
+  },
+  "runSecurityCheck": {
+    "message": "Проверить защиту"
+  },
+  "securityOverview": {
+    "message": "Обзор безопасности"
+  },
+  "addList": {
+    "message": "Добавить список"
+  },
+  "updateAll": {
+    "message": "Обновить все"
+  },
+  "builtinLists": {
+    "message": "Встроенные списки"
+  },
+  "customLists": {
+    "message": "Пользовательские списки"
+  },
+  "regionalListsTitle": {
+    "message": "Региональные и языковые списки"
+  },
+  "regionalListsDesc": {
+    "message": "Дополнительные языковые фильтры. Загружаются только при включении и обновляются автоматически."
+  },
+  "advancedListsTitle": {
+    "message": "Расширенные списки"
+  },
+  "myFilters": {
+    "message": "Мои фильтры"
+  },
+  "applyChanges": {
+    "message": "Применить"
+  },
+  "revert": {
+    "message": "Отменить"
+  },
+  "appearance": {
+    "message": "Оформление"
+  },
+  "languageLabel": {
+    "message": "Язык"
+  },
+  "languageAuto": {
+    "message": "Авто (Браузер)"
+  },
+  "backupRestore": {
+    "message": "Резервная копия"
+  },
+  "exportSettings": {
+    "message": "Экспорт настроек"
+  },
+  "importSettings": {
+    "message": "Импорт настроек"
+  },
+  "clearStats": {
+    "message": "Очистить статистику"
+  }
+}

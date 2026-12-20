@@ -1,4 +1,5 @@
 import {strictSource} from './strict-lists.js'
+import {regionalSource} from './regional-lists.js'
 import {picking} from './picker-indicator.js'
 import './audio-worker.js'
 import {change,runScripts,scriptsAllowed,validSelector,parseList} from './imports.js'
@@ -15,7 +16,7 @@ const NON_DNR_KEYS = new Set([
   'groupRequests','showRequestUrls','logMode','pauseDuration','badgeMode','updateHours',
   'twitchPreview','twitchBanner','cosmetic','interstitials','strictPopups',
   'unwrapLinks','autoRejectCookies','nativeAds','ytHideShorts','ytClean',
-  'sponsorBlock','fingerprint','autoUpdate','theme'
+  'sponsorBlock','autoUpdate','theme','language'
 ])
 
 let pending = Promise.resolve()
@@ -204,13 +205,14 @@ let listsCache
 function cosBucket(domain) {
   const parts = domain.split('.')
   const base = parts.length >= 2 ? parts[parts.length - 2] : parts[0]
-  const ch = (base || '')[0]
-  return 'bc_' + (ch && /[a-z0-9]/.test(ch) ? ch : '_')
+  let h = 2166136261
+  for (let i = 0; i < base.length; i++) h = Math.imul(h ^ base.charCodeAt(i), 16777619)
+  return 'bc_' + ((h >>> 0) & 255).toString(16).padStart(2, '0')
 }
 
 function cosmeticBuckets(lists, settings) {
-  // Overwrite empty buckets too so a removed list cannot leave stale styles.
-  const buckets = Object.fromEntries([... 'abcdefghijklmnopqrstuvwxyz0123456789_'].map(c => ['bc_'+c, {}]))
+  // 256 uniform hash buckets (~1.4 KB each vs 19–44 KB per-letter) for fast page-load IPC.
+  const buckets = Object.fromEntries(Array.from({length: 256}, (_, i) => ['bc_' + i.toString(16).padStart(2, '0'), {}]))
   const disabled = new Set(settings.disabledFilters)
   for (const [title, category] of sources) {
     if (disabled.has(title) || (category === 'annoyances' && !settings.annoyances)) continue
@@ -291,7 +293,7 @@ async function editImports(patch) {
   if (patch.kind === 'script') {
     const next = change(scripts, patch)
     if (patch.action === 'toggle' && patch.enabled && !await scriptsAllowed())
-      throw Error('Enable Allow User Scripts in the browser extension details, then reload Veyl.')
+      throw Error('Enable Allow User Scripts in the browser extension details, then reload VeltGuard.')
     await local.set({scripts: next, scriptHosts: next.filter(i => i.enabled).map(i => i.host)})
     return
   }
@@ -305,6 +307,14 @@ async function editImports(patch) {
       if (source.multi) next = next.filter(i=>!i.strictId || !strictSource(i.strictId).multi)
       if (next.some(i=>i.url===source.url)) throw Error('This URL is already in Custom lists.')
       next = change(next, {action:'add',kind:'list',strictId:source.id,name:'HaGeZi '+source.title,url:source.url,text:patch.text})
+      next.at(-1).enabled = true
+    }
+  } else if (patch.action === 'regional') {
+    const source = regionalSource(patch.regionalId)
+    next = previous.filter(i=>i.regionalId !== source.id)
+    if (patch.enabled) {
+      if (next.some(i=>i.url===source.url)) throw Error('This URL is already in Custom lists.')
+      next = change(next, {action:'add',kind:'list',regionalId:source.id,name:source.title,url:source.url,text:patch.text})
       next.at(-1).enabled = true
     }
   } else if (patch.action === 'personal') {
@@ -379,22 +389,110 @@ async function commit(settings, lists, replace = false, tempHosts, imports, pack
   }
   await applyWebRtcPolicy(settings)
   await restrictHistory(settings.logMode)
-  await restoreBadges(settings)
+  cachedSettings = settings
+  await syncFastCfg()
+  await restoreBadges(settings, tempHosts)
+}
+
+const FAST_CFG_KEYS = ['settings', 'tempAllow', 'cosmeticRules', 'listCosmetics', 'listProcedural', 'listScriptlets', 'scriptHosts']
+async function syncFastCfg() {
+  try {
+    const d = await local.get(FAST_CFG_KEYS)
+    const s = d.settings || defaults
+    const fastCfg = {
+      s: {
+        enabled: s.enabled, ads: s.ads, cosmetic: s.cosmetic, annoyances: s.annoyances,
+        interstitials: s.interstitials, popups: s.popups, strictPopups: s.strictPopups,
+        gpc: s.gpc, antiAdblock: s.antiAdblock, fingerprint: s.fingerprint,
+        unwrapLinks: s.unwrapLinks, autoRejectCookies: s.autoRejectCookies,
+        allowlist: s.allowlist || []
+      },
+      t: Array.isArray(d.tempAllow) ? d.tempAllow : [],
+      f: {
+        cos: Boolean(d.cosmeticRules && Object.keys(d.cosmeticRules).length),
+        lcos: Boolean(d.listCosmetics && Object.keys(d.listCosmetics).length),
+        proc: Boolean(d.listProcedural && Object.keys(d.listProcedural).length),
+        scr: Boolean(d.listScriptlets && Object.keys(d.listScriptlets).length),
+        sh: Boolean(Array.isArray(d.scriptHosts) && d.scriptHosts.length)
+      }
+    }
+    await local.set({fastCfg})
+  } catch {}
+}
+chrome.storage.local.onChanged.addListener(changes => {
+  if (FAST_CFG_KEYS.some(k => k in changes)) syncFastCfg()
+})
+
+let cachedSettings
+let cachedTempHosts
+let cachedGreyIcon
+function greyIconData() {
+  if (cachedGreyIcon) return cachedGreyIcon
+  const out = {}
+  for (const size of [16, 32]) {
+    const ctx = new OffscreenCanvas(size, size).getContext('2d')
+    const s = size / 64
+    ctx.scale(s, s)
+    // Exact Veyl faceted V-shield geometry from ui/logo.svg in monochrome slate grey.
+    ctx.fillStyle = '#6b7280'
+    ctx.fill(new Path2D('M5 12 32 2l27 10-7 9-20-8-13 5 13 22-6 10C14 40 6 28 5 12Z'))
+    ctx.fillStyle = '#9ca3af'
+    ctx.fill(new Path2D('m23 22 9-4 9 4-9 13Zm5 32L49 22l10-4c-1 18-11 34-27 44Z'))
+    out[size] = ctx.getImageData(0, 0, size, size)
+  }
+  return (cachedGreyIcon = out)
+}
+
+function isHostPaused(host, settings, tempHosts = []) {
+  if (!host) return false
+  if (exception(host, settings)) return true
+  return tempHosts.some(e => host === e || host.endsWith('.' + e))
+}
+
+async function syncTabIcon(tabId, host, settings, tempHosts = [], tabCounts) {
+  if (!Number.isInteger(tabId) || picking(tabId)) return
+  const paused = !settings.enabled || isHostPaused(host, settings, tempHosts)
+  const opts = paused ? {tabId, imageData: greyIconData()} : {tabId, path: chrome.runtime.getManifest().icons}
+  await chrome.action.setIcon(opts).catch(() => {})
+  if (paused) {
+    await chrome.action.setBadgeText({tabId, text: ''}).catch(() => {})
+  } else if (tabCounts) {
+    const count = tabCounts[tabId]
+    const text = showBadge(settings) && count ? formatBadge(count) : ''
+    await chrome.action.setBadgeText({tabId, text}).catch(() => {})
+  }
+}
+
+async function syncActionIcons(settings, tempHosts) {
+  const hosts = tempHosts ?? (await readTempAllow()).active.map(e => e.host)
+  cachedTempHosts = hosts
+  const {tabCounts = {}} = await session.get('tabCounts')
+  const defaultOpts = settings.enabled
+    ? {path: chrome.runtime.getManifest().icons}
+    : {imageData: greyIconData()}
+  await chrome.action.setIcon(defaultOpts).catch(() => {})
+  const openTabs = await chrome.tabs.query({}).catch(() => [])
+  await Promise.all(openTabs.map(tab => {
+    if (!Number.isInteger(tab.id) || picking(tab.id)) return
+    const host = webHost(tab.url) || tabHosts.get(tab.id) || ''
+    return syncTabIcon(tab.id, host, settings, hosts, tabCounts)
+  }))
 }
 
 function showBadge(settings) {
   return settings?.enabled && settings.badgeMode !== 'off'
 }
 
-async function restoreBadges(settings) {
+async function restoreBadges(settings, tempHosts) {
   await chrome.action.setBadgeBackgroundColor({color: settings.enabled ? '#0e4f48' : '#475569'})
   await chrome.action.setBadgeTextColor?.({color: '#f0fdfa'}).catch(() => {})
   if (!dnr.onRuleMatchedDebug && dnr.setExtensionActionOptions) {
     await dnr.setExtensionActionOptions({displayActionCountAsBadgeText: showBadge(settings)}).catch(() => {})
   }
-  await chrome.action.setBadgeText({text: settings.enabled ? '' : 'OFF'})
+  await chrome.action.setBadgeText({text: ''})
   const {tabCounts = {}} = await session.get('tabCounts')
   await updateBadges(tabCounts, showBadge(settings))
+  await syncActionIcons(settings, tempHosts)
 }
 
 function formatBadge(count) {
@@ -471,7 +569,7 @@ function webHost(url) {
   try { return isWebUrl(url) ? new URL(url).hostname.toLowerCase().replace(/\.$/,'') : '' }
   catch { return '' }
 }
-chrome.tabs.onUpdated.addListener((id, change) => {
+chrome.tabs.onUpdated.addListener((id, change, tab) => {
   if (change.url !== undefined) {
     const host = webHost(change.url)
     if (tabHosts.get(id) !== host) {
@@ -482,15 +580,19 @@ chrome.tabs.onUpdated.addListener((id, change) => {
           delete siteCounts[id]
           await session.set({siteCounts})
         }
+        const s = cachedSettings ?? (await local.get('settings')).settings ?? defaults
+        const hosts = cachedTempHosts ?? (await readTempAllow()).active.map(e => e.host)
+        await syncTabIcon(id, host, s, hosts)
       })
     }
   }
   if (change.status !== 'complete') return
   serialize(async () => {
+    const s = cachedSettings ?? (await local.get('settings')).settings ?? defaults
+    const host = webHost(tab?.url) || tabHosts.get(id) || ''
+    const hosts = cachedTempHosts ?? (await readTempAllow()).active.map(e => e.host)
     const {tabCounts = {}} = await session.get('tabCounts')
-    if (!tabCounts[id]) return
-    const {settings} = await local.get('settings')
-    if (showBadge(settings)) await updateBadges(tabCounts, true, [id])
+    await syncTabIcon(id, host, s, hosts, tabCounts)
   })
 })
 
@@ -657,7 +759,9 @@ chrome.alarms.onAlarm.addListener(a => {
       if (expired) await local.set({tempAllow: active})
       await scheduleTempAlarm(active)
       const {settings} = await local.get('settings')
-      await install(settings || defaults, undefined, undefined, active.map(e => e.host))
+      const hosts = active.map(e => e.host)
+      await install(settings || defaults, undefined, undefined, hosts)
+      await syncActionIcons(settings || defaults, hosts)
     })
   }
 })
@@ -816,7 +920,12 @@ async function handle({type, patch, popup, tabId, host, minutes, selector, data,
         const source = strictSource(patch.strictId)
         const text = patch.enabled ? await fetchList(source.url, 12*1024*1024, source.title) : ''
         preparedPatch = {kind:'list', action:'strict', strictId:source.id, enabled:patch.enabled, text}
-      } else if (patch.strictId) throw Error('Invalid optional list action.')
+      } else if (patch.action==='regional') {
+        if (patch.kind!=='list' || typeof patch.enabled!=='boolean') throw Error('Invalid list selection.')
+        const source = regionalSource(patch.regionalId)
+        const text = patch.enabled ? await fetchList(source.url, 8*1024*1024, source.title) : ''
+        preparedPatch = {kind:'list', action:'regional', regionalId:source.id, enabled:patch.enabled, text}
+      } else if (patch.strictId || patch.regionalId) throw Error('Invalid optional list action.')
       if (patch.kind === 'list' && patch.action === 'subscribe') {
         const parsed = new URL(patch.url)
         if (parsed.protocol !== 'https:') throw Error('Use an HTTPS URL.')
@@ -958,7 +1067,9 @@ async function handle({type, patch, popup, tabId, host, minutes, selector, data,
     await local.set({tempAllow: nextActive})
     await scheduleTempAlarm(nextActive)
     const {settings} = await local.get('settings')
-    await install(settings || defaults, undefined, undefined, nextActive.map(e => e.host))
+    const hosts = nextActive.map(e => e.host)
+    await install(settings || defaults, undefined, undefined, hosts)
+    await syncActionIcons(settings || defaults, hosts)
   })
   else if (type === 'tempResume') await serialize(async () => {
     await ensureInitializedUnlocked()
@@ -968,7 +1079,9 @@ async function handle({type, patch, popup, tabId, host, minutes, selector, data,
     await local.set({tempAllow: nextActive})
     await scheduleTempAlarm(nextActive)
     const {settings} = await local.get('settings')
-    await install(settings || defaults, undefined, undefined, nextActive.map(e => e.host))
+    const hosts = nextActive.map(e => e.host)
+    await install(settings || defaults, undefined, undefined, hosts)
+    await syncActionIcons(settings || defaults, hosts)
   })
   else if (type === 'resetPicked') await serialize(async () => {
     await ensureInitializedUnlocked()
@@ -1000,7 +1113,7 @@ async function handle({type, patch, popup, tabId, host, minutes, selector, data,
     const {settings, cosmeticRules = {}, listInfo = []} = await local.get(['settings', 'cosmeticRules', 'listInfo'])
     const subscriptions = (Array.isArray(listInfo) ? listInfo : [])
       .filter(i => i && i.kind === 'list' && typeof i.url === 'string' && /^https:\/\//i.test(i.url))
-      .map(({url, name, enabled, strictId}) => ({url, name: String(name || ''), enabled: Boolean(enabled), ...(strictId ? {strictId} : {})}))
+      .map(({url, name, enabled, strictId, regionalId}) => ({url, name: String(name || ''), enabled: Boolean(enabled), ...(strictId ? {strictId} : {}), ...(regionalId ? {regionalId} : {})}))
     return {
       ok: true,
       backup: {
@@ -1047,8 +1160,10 @@ async function handle({type, patch, popup, tabId, host, minutes, selector, data,
           ? entry.name.trim().slice(0, 200)
           : (parsed.hostname + (parsed.pathname.split('/').pop() || '')).slice(0, 200) || parsed.hostname
         const strictId = entry.strictId
+        const regionalId = entry.regionalId
         if (strictId && strictSource(strictId).url !== parsed.href) throw Error('Invalid optional list address.')
-        subSpecs.push({url: parsed.href, name: fallbackName, enabled: Boolean(entry.enabled), strictId})
+        if (regionalId && regionalSource(regionalId).url !== parsed.href) throw Error('Invalid regional list address.')
+        subSpecs.push({url: parsed.href, name: fallbackName, enabled: Boolean(entry.enabled), strictId, regionalId})
       }
     }
     await ensureInitialized()
@@ -1084,7 +1199,7 @@ async function handle({type, patch, popup, tabId, host, minutes, selector, data,
             updated = updated.map((item, i) => i === idx ? {...item, name: sub.name || item.name, enabled: sub.enabled} : item)
           } else if (sub.text !== null) {
             try {
-              updated = change(updated, {action: 'add', kind: 'list', name: sub.name, text: sub.text, url: sub.url, strictId:sub.strictId})
+              updated = change(updated, {action: 'add', kind: 'list', name: sub.name, text: sub.text, url: sub.url, strictId:sub.strictId, regionalId:sub.regionalId})
               const added = updated[updated.length - 1]
               if (added && sub.enabled) updated = change(updated, {action: 'toggle', kind: 'list', id: added.id, enabled: true})
             } catch (err) {

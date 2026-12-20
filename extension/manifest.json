@@ -1,9 +1,10 @@
 {
   "manifest_version": 3,
-  "name": "Veyl",
-  "version": "0.26.0",
+  "name": "VeltGuard",
+  "default_locale": "en",
+  "version": "0.31.4",
   "minimum_chrome_version": "145",
-  "description": "Block ads, trackers and intrusive pop-ups with local controls and private statistics.",
+  "description": "__MSG_extDesc__",
   "icons": {
     "16": "ui/16.png",
     "32": "ui/32.png",
@@ -12,7 +13,7 @@
   },
   "action": {
     "default_popup": "ui/popup.html",
-    "default_title": "Veyl"
+    "default_title": "VeltGuard"
   },
   "options_page": "ui/options.html",
   "background": {
@@ -46,18 +47,6 @@
       "world": "MAIN"
     },
     {"matches":["https://open.spotify.com/*","https://*.soundcloud.com/*","https://*.deezer.com/*","https://*.pandora.com/*"],"js":["content/audio.js"],"run_at":"document_start"},
-    {
-      "matches": [
-        "http://*/*",
-        "https://*/*"
-      ],
-      "js": [
-        "content/fingerprint.js"
-      ],
-      "all_frames": true,
-      "run_at": "document_start",
-      "world": "MAIN"
-    },
     {
       "matches": [
         "http://*/*",
@@ -153,18 +142,6 @@
       ],
       "run_at": "document_idle",
       "world": "ISOLATED"
-    },
-    {
-      "matches": [
-        "http://*/*",
-        "https://*/*"
-      ],
-      "js": [
-        "content/cookie-reject.js"
-      ],
-      "all_frames": true,
-      "run_at": "document_idle",
-      "world": "ISOLATED"
     }
   ],
   "commands": {
@@ -180,6 +157,9 @@
       },
       "description": "Pause or resume on current site"
     }
+  },
+  "content_security_policy": {
+    "extension_pages": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; img-src 'self' data:;"
   },
   "web_accessible_resources": [
     {
@@ -200,7 +180,21 @@
         "surrogates/adsbygoogle.js",
         "surrogates/analytics.js",
         "surrogates/gtag.js",
-        "surrogates/scorecard.js"
+        "surrogates/scorecard.js",
+        "surrogates/prebid-ads.js",
+        "surrogates/outbrain-widget.js",
+        "surrogates/noop-vast3.xml",
+        "surrogates/noop-vmap1.xml",
+        "surrogates/chartbeat.js",
+        "surrogates/taboola.js",
+        "surrogates/criteo.js",
+        "surrogates/fb-sdk.js",
+        "surrogates/noop.css",
+        "surrogates/noop.html",
+        "surrogates/quantserve.js",
+        "surrogates/popads.js",
+        "surrogates/ampproject.js",
+        "surrogates/googletagservices.js"
       ],
       "matches": [
         "http://*/*",

@@ -1,0 +1,146 @@
+{
+  "extDesc": {
+    "message": "通过本地控制和隐私统计拦截广告、跟踪器和侵入式弹窗。"
+  },
+  "navDashboard": {
+    "message": "仪表盘"
+  },
+  "navOverview": {
+    "message": "概览"
+  },
+  "navProtection": {
+    "message": "防护"
+  },
+  "navSecurity": {
+    "message": "安全"
+  },
+  "navFiltering": {
+    "message": "过滤"
+  },
+  "navFilterLists": {
+    "message": "过滤规则列表"
+  },
+  "navPicked": {
+    "message": "已隐藏元素"
+  },
+  "navTools": {
+    "message": "工具"
+  },
+  "navAdvanced": {
+    "message": "高级"
+  },
+  "navPreferences": {
+    "message": "偏好设置"
+  },
+  "globalProtection": {
+    "message": "全局防护"
+  },
+  "currentSite": {
+    "message": "当前网站"
+  },
+  "blockedOnSite": {
+    "message": "当前网站已拦截"
+  },
+  "blockedAllTime": {
+    "message": "累计拦截"
+  },
+  "pickElement": {
+    "message": "选择元素"
+  },
+  "openSettings": {
+    "message": "打开设置"
+  },
+  "allTimeBlocks": {
+    "message": "累计拦截"
+  },
+  "activeRules": {
+    "message": "活跃规则"
+  },
+  "listedDomains": {
+    "message": "收录域名"
+  },
+  "securityLayers": {
+    "message": "安全防护层"
+  },
+  "blockingActivity": {
+    "message": "拦截活动"
+  },
+  "byCategory": {
+    "message": "按类别"
+  },
+  "manageProtection": {
+    "message": "管理防护"
+  },
+  "viewRequestLog": {
+    "message": "查看请求日志"
+  },
+  "protectionPresets": {
+    "message": "防护预设"
+  },
+  "presetMinimal": {
+    "message": "精简"
+  },
+  "presetStandard": {
+    "message": "标准"
+  },
+  "presetStrict": {
+    "message": "严格"
+  },
+  "runSecurityCheck": {
+    "message": "运行安全检查"
+  },
+  "securityOverview": {
+    "message": "安全概览"
+  },
+  "addList": {
+    "message": "添加列表"
+  },
+  "updateAll": {
+    "message": "全部更新"
+  },
+  "builtinLists": {
+    "message": "内置列表"
+  },
+  "customLists": {
+    "message": "自定义列表"
+  },
+  "regionalListsTitle": {
+    "message": "地区与语言列表"
+  },
+  "regionalListsDesc": {
+    "message": "可选的各语言广告过滤列表，仅在启用时下载并自动更新。"
+  },
+  "advancedListsTitle": {
+    "message": "高级列表"
+  },
+  "myFilters": {
+    "message": "我的规则"
+  },
+  "applyChanges": {
+    "message": "应用更改"
+  },
+  "revert": {
+    "message": "还原"
+  },
+  "appearance": {
+    "message": "外观"
+  },
+  "languageLabel": {
+    "message": "语言"
+  },
+  "languageAuto": {
+    "message": "自动（跟随浏览器）"
+  },
+  "backupRestore": {
+    "message": "备份与恢复"
+  },
+  "exportSettings": {
+    "message": "导出设置"
+  },
+  "importSettings": {
+    "message": "导入设置"
+  },
+  "clearStats": {
+    "message": "清除统计"
+  }
+}

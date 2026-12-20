@@ -1,5 +1,9 @@
 # Architecture
 
+## Build variants
+
+VeltGuard retains the original LumaBlock directory name. Both builds use scripts/pack-data.mjs to gzip the merged rules and delta-encode per-source indices in data/domains.json.gz and data/sources.json.gz. The development build retains declarativeNetRequestFeedback for the request log. The store build removes it, so detailed rule-match events may be unavailable. [Benchmark runs](../benchmarks/) use the store package and external browser measurements.
+
 ## Request path
 
 Chrome owns matching through [declarativeNetRequest](https://developer.chrome.com/docs/extensions/reference/api/declarativeNetRequest). The worker compiles dynamic domain arrays plus individually scoped path and exception rules. These persist across worker suspension. No JS callback decides whether a request proceeds. There is no request body interception or page polling.

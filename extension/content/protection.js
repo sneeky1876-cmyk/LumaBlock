@@ -10,12 +10,7 @@
     } catch {}
     return host;
   })();
-  if (isTop) {
-    chrome.storage.local.get('scriptHosts').then(({scriptHosts})=>{
-      if (scriptHosts?.includes(host) && chrome.runtime?.id)
-        chrome.runtime.sendMessage({type:'runImports'}).catch(()=>{})
-    });
-  }
+  let scriptsTriggered = false;
   chrome.runtime.onMessage.addListener((message, sender, reply) => {
     if (!message || typeof message !== 'object') return;
     if (message.type === 'hostname' && isTop) reply(host);
@@ -30,8 +25,8 @@
     [data-ad-client^="ca-pub-"], [id^="gpt-ad-"], [id^="ad-placement-"],
     .ad-container, #ad-banner, #ad-container, .ad-banner, .ad-slot, .advertisement,
     .adsbox, .adbox, .adbox-wrapper, .banner_ads, .banner-ads, .textads,
-    .ad-space, .ad-box, .ad-block, .ad-sidebar, .sponsored-ad, .google-ad,
-    .OUTBRAIN, [data-widget-id*="outbrain"], [id^="taboola-"], .trc_related_container,
+    .ad-space, .ad-box, .ad-block, .ad-sidebar, .sponsored-ad, .google-ad, .google-auto-placed,
+    .OUTBRAIN, .outbrain-widget, [data-widget-id*="outbrain"], [id^="taboola-"], .taboola-container, .trc_related_container,
     [data-revcontent], .mgbox, [id^="M"][id*="ScriptRoot"],
     object[data*="_ads_banner."], embed[src*="_ads_banner."],
     object[data*="/ad_banner"], embed[src*="/ad_banner"],
@@ -42,29 +37,8 @@
   let styles;
 
   // A one-shot CSS event finds inserted overlays without scanning every DOM mutation.
-  const overlays = [
-    '#ad-interstitial', '#interstitial-ad', '#interstitialAd', '#interstitial_ad',
-    '.ad-interstitial', '.interstitial-ad', '.interstitialAd', '.interstitial_ad',
-    '[id^="google_ads_interstitial"]', '[id^="google_vignette"]',
-    'ins.adsbygoogle[data-vignette-loaded="true"]', 'iframe[name="google_vignette"]',
-    '[data-ad-format="interstitial"]', '[data-ad-type="interstitial"]',
-    '#ad-overlay', '.ad-overlay', '#ad-modal', '.ad-modal', '.ad-takeover',
-    '.ad-interstitial-backdrop', '.interstitial-ad-backdrop',
-    ':is(dialog,[role="dialog"],[aria-modal="true"]):has(> iframe[src*="doubleclick.net/"])'
-  ].join(',');
-  const INTERSTITIAL_CSS = `
-    @keyframes luma-dismiss-ad { from { opacity:0 } to { opacity:0 } }
-    :is(${overlays}) {
-      visibility:hidden !important;
-      pointer-events:none !important;
-      animation:luma-dismiss-ad 1ms !important;
-    }
-    :is(${overlays})::backdrop { display:none !important; }
-    [data-luma-unlock]:has([data-luma-dismissed-ad]):not(:has(:modal,[aria-modal="true"]:not([data-luma-dismissed-ad]))) {
-      overflow-y:auto !important;
-    }
-    [data-luma-dismissed-ad]:not(dialog) { display:none !important; }
-  `;
+  const overlays = '#ad-interstitial,#interstitial-ad,#interstitialAd,#interstitial_ad,.ad-interstitial,.interstitial-ad,.interstitialAd,.interstitial_ad,[id^="google_ads_interstitial"],[id^="google_vignette"],ins.adsbygoogle[data-vignette-loaded="true"],iframe[name="google_vignette"],[data-ad-format="interstitial"],[data-ad-type="interstitial"],#ad-overlay,.ad-overlay,#ad-modal,.ad-modal,.ad-takeover,.ad-interstitial-backdrop,.interstitial-ad-backdrop';
+  const INTERSTITIAL_CSS = `@keyframes luma-dismiss-ad{from{opacity:0}to{opacity:0}}:is(${overlays}){visibility:hidden!important;pointer-events:none!important;animation:luma-dismiss-ad 1ms!important}:is(${overlays})::backdrop{display:none!important}[data-luma-dismissed-ad]:not(dialog){display:none!important}[data-luma-unlock]{overflow-y:auto!important}`;
   let interstitialStyle;
   let interstitials = false;
   function dismiss(event) {
@@ -76,9 +50,12 @@
       target.close();
     } else {
       target.setAttribute('data-luma-dismissed-ad','');
-      for (const root of [document.documentElement, document.body]) {
-        if (root && getComputedStyle(root).overflowY === 'hidden') root.setAttribute('data-luma-unlock','');
-      }
+      requestAnimationFrame(() => {
+        if (document.querySelector(':modal')) return;
+        for (const root of [document.documentElement, document.body]) {
+          if (root && getComputedStyle(root).overflowY === 'hidden') root.setAttribute('data-luma-unlock','');
+        }
+      });
     }
     if (chrome.runtime?.id) chrome.runtime.sendMessage({type:'interstitial'}).catch(() => {});
   }
@@ -104,29 +81,11 @@
     if (++reports <= 10) chrome.runtime.sendMessage({type: 'popup'}).catch(() => {});
   }
 
-  let fpChannel;
-  function notifyFp() {
-    if (!initialized || !fpChannel) return;
-    window.dispatchEvent(new CustomEvent(fpChannel + ':fp', {detail: fpEnabled}));
-  }
-  function connectFp() {
-    if (fpChannel) window.removeEventListener(fpChannel + ':fp-connected', fpConnected);
-    fpChannel = Array.from(crypto.getRandomValues(new Uint8Array(16)),
-      byte => byte.toString(16).padStart(2, '0')).join('');
-    window.addEventListener(fpChannel + ':fp-connected', fpConnected, {once: true});
-    window.dispatchEvent(new CustomEvent('lumablock:fp-connect', {detail: fpChannel}));
-    notifyFp();
-  }
-  function fpConnected() {
-    window.removeEventListener('lumablock:fp-ready', connectFp);
-  }
-
   function notify() {
     if (!initialized) return;
-    window.dispatchEvent(new CustomEvent(channel + ':state', {detail: active ? (strict ? "strict" : "basic") : "off"}));
-    window.dispatchEvent(new CustomEvent(channel + ':gpc', {detail: gpcEnabled}));
-    if (stealthEnabled) window.dispatchEvent(new CustomEvent(channel + ':stealth', {detail: true}));
-    notifyFp();
+    window.dispatchEvent(new CustomEvent(channel + ':sync', {
+      detail: {mode: active ? (strict ? 'strict' : 'basic') : 'off', gpc: gpcEnabled, stealth: stealthEnabled, fp: fpEnabled}
+    }));
   }
 
   function unwrapClick(event) {
@@ -148,6 +107,14 @@
       target = url.searchParams.get('u');
     } else if ((h === 'youtube.com' || h.endsWith('.youtube.com')) && url.pathname === '/redirect') {
       target = url.searchParams.get('q');
+    } else if (h.endsWith('.safelinks.protection.outlook.com')) {
+      target = url.searchParams.get('url');
+    } else if (h === 'slack-redir.net' && url.pathname === '/link') {
+      target = url.searchParams.get('url');
+    } else if (h === 'l.messenger.com' && url.pathname === '/l.php') {
+      target = url.searchParams.get('u');
+    } else if (h === 'gate.sc' && url.pathname === '/') {
+      target = url.searchParams.get('url');
     }
     if (!target || !/^https?:\/\//i.test(target)) return;
     try {
@@ -178,9 +145,7 @@
     window.removeEventListener('lumablock:ready', connect);
   }
   window.addEventListener('lumablock:ready', connect, {once: true});
-  window.addEventListener('lumablock:fp-ready', connectFp, {once: true});
   connect();
-  connectFp();
 
   const ANNOYANCE_SELECTORS = [
     '#onetrust-consent-sdk', '#onetrust-banner-sdk', '#onetrust-pc-sdk', '.onetrust-pc-dark-filter',
@@ -196,7 +161,9 @@
     ${ANNOYANCE_SELECTORS} { display: none !important; }
     [data-luma-scroll-unlock] { overflow: auto !important; overflow-y: auto !important; position: static !important; }
   `;
-  let annoyanceStyle;
+  let baseStyle;
+  let baseKey = '';
+  let stylesCssOverride = '';
   let siteStyle;
   let lastSiteCss = '';
   let wantStyles = false;
@@ -212,16 +179,8 @@
     const key = excluded.join(',');
     if (key === genericExceptions) return;
     genericExceptions = key;
-    toggleSheet(document.adoptedStyleSheets, styles, false);
     const keep = selectors.filter(s => !exceptions.has(s));
-    styles = keep.length ? ensureSheet(null, keep.join(',') + STYLES_CSS.slice(split)) : new CSSStyleSheet();
-  }
-
-  function ensureSheet(existing, css) {
-    if (existing) return existing;
-    const s = new CSSStyleSheet();
-    s.replaceSync(css);
-    return s;
+    stylesCssOverride = key ? (keep.length ? keep.join(',') + STYLES_CSS.slice(split) : '') : '';
   }
 
   function toggleSheet(sheets, sheet, on) {
@@ -232,27 +191,43 @@
   }
 
   function syncSheets() {
+    const nextBaseKey = (wantStyles ? '1' : '0') + (wantAnnoyances ? '1' : '0') + (interstitials ? '1' : '0') + '|' + genericExceptions;
+    const wantBase = wantStyles || wantAnnoyances || interstitials;
+    if (nextBaseKey !== baseKey) {
+      baseKey = nextBaseKey;
+      if (wantBase) {
+        baseStyle ??= new CSSStyleSheet();
+        const parts = [];
+        if (wantStyles) parts.push(genericExceptions ? stylesCssOverride : STYLES_CSS);
+        if (wantAnnoyances) parts.push(ANNOYANCE_CSS);
+        if (interstitials) parts.push(INTERSTITIAL_CSS);
+        baseStyle.replaceSync(parts.join('\n'));
+      } else if (baseStyle) {
+        baseStyle.replaceSync('');
+      }
+    }
     const sheets = document.adoptedStyleSheets;
-    if (interstitials) interstitialStyle = ensureSheet(interstitialStyle, INTERSTITIAL_CSS);
-    if (wantStyles) styles = ensureSheet(styles, STYLES_CSS);
-    if (wantAnnoyances) annoyanceStyle = ensureSheet(annoyanceStyle, ANNOYANCE_CSS);
-    toggleSheet(sheets, interstitialStyle, interstitials);
-    toggleSheet(sheets, styles, wantStyles);
-    toggleSheet(sheets, annoyanceStyle, wantAnnoyances);
-    toggleSheet(sheets, siteStyle, wantSite);
-    toggleSheet(sheets, procSheet, activeProcedural.length > 0);
+    const desired = [];
+    if (wantBase && baseStyle) desired.push(baseStyle);
+    if (wantSite && siteStyle) desired.push(siteStyle);
+    if (activeProcedural.length > 0 && procSheet) desired.push(procSheet);
+    const managed = [baseStyle, siteStyle, procSheet].filter(Boolean);
+    const changed = desired.some(s => !sheets.includes(s)) ||
+      managed.some(s => !desired.includes(s) && sheets.includes(s));
+    if (!changed) return;
+    const next = sheets.filter(s => !managed.includes(s));
+    for (const s of desired) next.push(s);
+    document.adoptedStyleSheets = next;
   }
 
   function unlockHiddenOverlayScroll() {
     if (!wantAnnoyances || !document.body) return;
-    const locked = getComputedStyle(document.documentElement).overflowY === 'hidden' ||
-      getComputedStyle(document.body).overflowY === 'hidden';
-    if (!locked) return;
-    if (document.querySelector(ANNOYANCE_SELECTORS) && !document.querySelector(':modal')) {
-      for (const root of [document.documentElement, document.body]) {
-        if (root && getComputedStyle(root).overflowY === 'hidden') {
-          root.setAttribute('data-luma-scroll-unlock', '');
-        }
+    // Fast bailout: avoid forced style recalculation when no hidden CMP overlay is present.
+    if (!document.querySelector(ANNOYANCE_SELECTORS)) return;
+    if (document.querySelector(':modal')) return;
+    for (const root of [document.documentElement, document.body]) {
+      if (root && getComputedStyle(root).overflowY === 'hidden') {
+        root.setAttribute('data-luma-scroll-unlock', '');
       }
     }
   }
@@ -297,7 +272,10 @@
   }
 
   function matchedRules(source, targetHost) {
-    const keys = new Map(lookupList(source, targetHost).map(entry => {
+    if (!source) return [];
+    const list = lookupList(source, targetHost);
+    if (!list.length) return [];
+    const keys = new Map(list.map(entry => {
       const value = ruleValue(entry);
       return [JSON.stringify(value), value];
     }));
@@ -321,11 +299,12 @@
     removed.clear();
   }
   function matchText(text, pattern) {
+    const sample = text.length > 2000 ? text.slice(0, 2000) : text;
     if (pattern.startsWith('/') && pattern.lastIndexOf('/') > 0) {
       const last = pattern.lastIndexOf('/');
-      try { return new RegExp(pattern.slice(1, last), pattern.slice(last + 1)).test(text); } catch { return false; }
+      try { return new RegExp(pattern.slice(1, last), pattern.slice(last + 1)).test(sample); } catch { return false; }
     }
-    return text.includes(pattern);
+    return sample.includes(pattern);
   }
   function runProcedural() {
     procTimer = undefined;
@@ -417,11 +396,20 @@
   function runDomScriptlets(items) {
     for (const el of removedAttributes.keys()) if (!el.isConnected) removedAttributes.delete(el);
     for (const item of items) {
-      const tokens = item.token.split('|').filter(Boolean);
+      const tokens = item.kind === 'sa' ? [] : item.token.split('|').filter(Boolean);
       const selector = item.selector || tokens.map(token => item.kind === 'ra' ? `[${CSS.escape(token)}]` : '.' + CSS.escape(token)).join(',');
       let nodes;
       try { nodes = document.querySelectorAll(selector); } catch { continue; }
       for (const el of nodes) {
+        if (item.kind === 'sa') {
+          const before = el.getAttribute(item.attr);
+          if (before === item.value) continue;
+          el.setAttribute(item.attr, item.value);
+          const attrs = removedAttributes.get(el) || new Map();
+          attrs.set(item.attr, {before: attrs.get(item.attr)?.after === before ? attrs.get(item.attr).before : before, after: item.value});
+          removedAttributes.set(el, attrs);
+          continue;
+        }
         for (const tok of tokens) {
           const attr = item.kind === 'ra' ? tok : 'class';
           const before = el.getAttribute(attr);
@@ -459,7 +447,7 @@
   }
   document.addEventListener('DOMContentLoaded', () => runDomScriptlets(activeDomItems), {once:true});
 
-  let lastMainScriptlets = '';
+  let lastMainScriptlets = '[]';
   function apply(settings = {}, tempAllow = [], cosmeticRules = {}, listCosmetics = {}, listProcedural = {}, listScriptlets = {}, bundledCosmetics = {}) {
     const now = Date.now();
     const exemptList = [...(settings.allowlist ?? []), ...tempAllow.filter(e => e && e.until > now).map(e => e.host)];
@@ -475,8 +463,8 @@
     notify();
 
     const matchedScriptlets = enabled && isTop ? matchedRules(listScriptlets, host) : [];
-    const mainItems = matchedScriptlets.filter(s => s.kind !== 'ra' && s.kind !== 'rc');
-    const domItems = matchedScriptlets.filter(s => s.kind === 'ra' || s.kind === 'rc');
+    const mainItems = matchedScriptlets.filter(s => s.kind !== 'ra' && s.kind !== 'rc' && s.kind !== 'sa');
+    const domItems = matchedScriptlets.filter(s => s.kind === 'ra' || s.kind === 'rc' || s.kind === 'sa');
     const mainSignature = JSON.stringify(mainItems);
     if (mainSignature !== lastMainScriptlets) {
       lastMainScriptlets = mainSignature;
@@ -526,24 +514,155 @@
     wantSite = !!nextCss;
     syncSheets();
     syncProcedural(enabled && isTop ? matchedRules(listProcedural, host) : []);
-    if (wantAnnoyances && isTop) {
+    let unlockScheduled = false;
+    if (wantAnnoyances && isTop && !unlockScheduled) {
+      unlockScheduled = true;
       const scheduleUnlock = () => {
-        setTimeout(unlockHiddenOverlayScroll, 250);
-        setTimeout(unlockHiddenOverlayScroll, 1200);
+        const idle = cb => typeof requestIdleCallback === 'function' ? requestIdleCallback(cb, {timeout: 1200}) : setTimeout(cb, 500);
+        setTimeout(() => idle(unlockHiddenOverlayScroll), 550);
+        setTimeout(() => idle(unlockHiddenOverlayScroll), 1600);
       };
-      if (document.readyState === 'loading') {
-        document.addEventListener('DOMContentLoaded', scheduleUnlock, {once: true});
-      } else {
-        scheduleUnlock();
+      if (document.readyState === 'complete') scheduleUnlock();
+      else window.addEventListener('load', scheduleUnlock, {once: true});
+    }
+    syncCookieReject(enabled && settings.autoRejectCookies !== false, wantAnnoyances);
+  }
+
+  // Integrated lazy cookie-banner rejecter (runs once per page load; zero extra storage IPC).
+  const REJECT_SELECTORS = [
+    '#onetrust-reject-all-handler', '#CybotCookiebotDialogBodyButtonDecline',
+    '#didomi-notice-disagree-button', '.qc-cmp2-summary-buttons button[mode="secondary"]',
+    '.fc-cta-do-not-consent', '.cmplz-deny', '.cky-btn-reject',
+    '#truste-consent-required', '#truste-consent-track .rejectAll',
+    '.truste_box_overlay .rejectAll', '.pdynamicbutton a.rejectAll', '.trustarc-reject-btn',
+    'button[data-testid="ketch-reject-all-button"]', '#lanyard_root button[aria-label="Reject All" i]',
+    '#ketch-banner button[aria-label="Reject All" i]', '#ketch-banner .ketch-reject-all',
+    'button.sp_choice_type_13', 'button.sp_choice_type_REJECT_ALL'
+  ].join(',');
+  const SHADOW_CMPS = [
+    {ids: ['usercentrics-root', 'usercentrics-cmp-ui'], selector: 'button[data-testid="uc-deny-all-button"], button#deny, button[data-action-type="deny"]'},
+    {ids: ['lanyard_root'], selector: 'button[data-testid="ketch-reject-all-button"], button[aria-label="Reject All" i], button[aria-label="Decline All" i]'}
+  ];
+  const HIDDEN_CMP_HOSTS = [
+    '#onetrust-consent-sdk', '#CybotCookiebotDialog', '#didomi-host', '.qc-cmp2-container',
+    '#truste-consent-track', '.truste_box_overlay', '#trustarc-banner-overlay', '#consent_blackbar',
+    '#usercentrics-root', '#usercentrics-cmp-ui', '.cmplz-cookiebanner', '.cky-consent-container',
+    '[id^="sp_message_container_"]', '.fc-consent-root'
+  ].join(',');
+  const ACCEPT_RE = /\b(accept|agree|allow all|consent all)\b/i;
+  const REJECT_RE = /\b(reject|deny|decline|disagree|refuse|essential|necessary|required|do not|without accept|opt out|non-essential)\b/i;
+  const CMP_HINT = /onetrust|cookie|consent|didomi|qc-cmp|truste|usercentrics|klaro|cmplz|cky|sp_message|fc-consent|ketch|lanyard/i;
+  let cmpClicked = false, cmpStarted = false, cmpAnnoyancesHidden = false;
+  let cmpObserver, cmpDebounce, cmpStopTimer;
+  const cmpShadowObservers = [];
+  const cmpObservedShadows = new WeakSet();
+
+  function stopCmp() {
+    cmpObserver?.disconnect();
+    cmpObserver = undefined;
+    for (const so of cmpShadowObservers) so.disconnect();
+    cmpShadowObservers.length = 0;
+    clearTimeout(cmpDebounce);
+    clearTimeout(cmpStopTimer);
+    cmpDebounce = cmpStopTimer = undefined;
+  }
+  function isHiddenBySite(el, stopAt) {
+    let cur = el;
+    while (cur && cur instanceof Element) {
+      if (cur.hasAttribute('hidden') || cur.getAttribute('aria-hidden') === 'true') return true;
+      if (cur instanceof HTMLElement && (cur.style.display === 'none' || cur.style.visibility === 'hidden')) return true;
+      if (cur === stopAt) break;
+      cur = cur.parentElement;
+    }
+    return false;
+  }
+  function isActionableCmp(btn, shadowHost = null) {
+    if (!(btn instanceof HTMLElement) || btn.disabled || btn.getAttribute('aria-disabled') === 'true') return false;
+    const label = ((btn.textContent || '') + ' ' + (btn.getAttribute('aria-label') || '') + ' ' + (btn.getAttribute('title') || '')).trim();
+    if (label && ACCEPT_RE.test(label) && !REJECT_RE.test(label)) return false;
+    if (btn.getClientRects().length > 0) return true;
+    if (!cmpAnnoyancesHidden) return false;
+    if (shadowHost) {
+      return (shadowHost.matches(HIDDEN_CMP_HOSTS) || !isTop) && !isHiddenBySite(shadowHost, shadowHost) && !isHiddenBySite(btn, null);
+    }
+    const cmpHost = btn.closest(HIDDEN_CMP_HOSTS);
+    if (cmpHost) return !isHiddenBySite(btn, cmpHost);
+    return !isTop && !isHiddenBySite(btn, document.documentElement);
+  }
+  function clickCmp(btn, shadowHost = null) {
+    if (!isActionableCmp(btn, shadowHost)) return false;
+    cmpClicked = true;
+    stopCmp();
+    btn.click();
+    return true;
+  }
+  function tryRejectCmp() {
+    cmpDebounce = undefined;
+    if (cmpClicked) return;
+    const direct = document.querySelector(REJECT_SELECTORS);
+    if (direct && clickCmp(direct)) return;
+    for (const {ids, selector} of SHADOW_CMPS) {
+      for (const id of ids) {
+        const cmpHost = document.getElementById(id);
+        const sr = cmpHost?.shadowRoot;
+        if (!sr) continue;
+        const btn = sr.querySelector(selector);
+        if (btn && clickCmp(btn, cmpHost)) return;
+        if (!cmpClicked && !cmpObservedShadows.has(sr)) {
+          cmpObservedShadows.add(sr);
+          const so = new MutationObserver(scheduleCmp);
+          so.observe(sr, {childList: true, subtree: true});
+          cmpShadowObservers.push(so);
+        }
       }
     }
+  }
+  function scheduleCmp() {
+    if (cmpClicked || cmpDebounce !== undefined) return;
+    cmpDebounce = setTimeout(tryRejectCmp, 150);
+  }
+  function startCmpObserver() {
+    if (cmpClicked || cmpObserver) return;
+    tryRejectCmp();
+    if (cmpClicked) return;
+    const root = document.body || document.documentElement;
+    if (!root) return;
+    cmpObserver = new MutationObserver(records => {
+      for (const rec of records) {
+        for (const node of rec.addedNodes) {
+          if (!(node instanceof Element)) continue;
+          const idCls = (node.id || '') + ' ' + (typeof node.className === 'string' ? node.className : '');
+          if (CMP_HINT.test(idCls) || node.tagName === 'DIALOG' || node.getAttribute('role') === 'dialog') {
+            scheduleCmp();
+            return;
+          }
+        }
+      }
+    });
+    // Observe direct children of body only: CMP overlays mount at top level, avoiding
+    // main-thread observer wakeups on every SPA/React DOM mutation inside the page.
+    cmpObserver.observe(root, {childList: true});
+    cmpStopTimer = setTimeout(stopCmp, 4000);
+  }
+  function syncCookieReject(on, annoyancesOn) {
+    cmpAnnoyancesHidden = annoyancesOn;
+    if (!on) { stopCmp(); cmpStarted = false; return; }
+    if (cmpClicked || cmpStarted) return;
+    cmpStarted = true;
+    const defer = () => {
+      if (typeof requestIdleCallback === 'function') requestIdleCallback(startCmpObserver, {timeout: 1000});
+      else setTimeout(startCmpObserver, 450);
+    };
+    if (document.readyState === 'complete') defer();
+    else window.addEventListener('load', () => setTimeout(defer, 300), {once: true});
   }
 
   function cosBucket(domain) {
     const parts = domain.split('.');
     const base = parts.length >= 2 ? parts[parts.length - 2] : parts[0];
-    const ch = (base || '')[0];
-    return 'bc_' + (ch && /[a-z0-9]/.test(ch) ? ch : '_');
+    let h = 2166136261;
+    for (let i = 0; i < base.length; i++) h = Math.imul(h ^ base.charCodeAt(i), 16777619);
+    return 'bc_' + ((h >>> 0) & 255).toString(16).padStart(2, '0');
   }
   const bucketKey = host ? cosBucket(host) : '';
 
@@ -551,16 +670,44 @@
   let revision = 0;
   async function refresh() {
     const current = ++revision;
-    const keys = host
-      ? ['settings', 'tempAllow', 'cosmeticRules', 'listCosmetics', 'listProcedural', 'listScriptlets', bucketKey]
-      : ['settings', 'tempAllow'];
+    if (!host) {
+      const data = await chrome.storage.local.get(['fastCfg', 'settings', 'tempAllow']);
+      if (current === revision) apply(data.fastCfg?.s || data.settings, data.fastCfg?.t || data.tempAllow);
+      return;
+    }
+    const fast = await chrome.storage.local.get(['fastCfg', bucketKey]);
+    if (current !== revision) return;
+    const fc = fast.fastCfg;
+    if (fc && fc.s) {
+      const extraKeys = [];
+      if (fc.f?.cos) extraKeys.push('cosmeticRules');
+      if (fc.f?.lcos) extraKeys.push('listCosmetics');
+      if (isTop && fc.f?.proc) extraKeys.push('listProcedural');
+      if (isTop && fc.f?.scr) extraKeys.push('listScriptlets');
+      if (isTop && fc.f?.sh) extraKeys.push('scriptHosts');
+      const extra = extraKeys.length ? await chrome.storage.local.get(extraKeys) : {};
+      if (current !== revision) return;
+      if (isTop && !scriptsTriggered && extra.scriptHosts?.includes(host) && chrome.runtime?.id) {
+        scriptsTriggered = true;
+        chrome.runtime.sendMessage({type: 'runImports'}).catch(() => {});
+      }
+      apply(fc.s, fc.t, extra.cosmeticRules, extra.listCosmetics, extra.listProcedural, extra.listScriptlets, fast[bucketKey]);
+      return;
+    }
+    const keys = isTop
+      ? ['settings', 'tempAllow', 'cosmeticRules', 'listCosmetics', 'listProcedural', 'listScriptlets', 'scriptHosts']
+      : ['settings', 'tempAllow', 'cosmeticRules', 'listCosmetics'];
     const data = await chrome.storage.local.get(keys);
+    if (isTop && !scriptsTriggered && data.scriptHosts?.includes(host) && chrome.runtime?.id) {
+      scriptsTriggered = true;
+      chrome.runtime.sendMessage({type: 'runImports'}).catch(() => {});
+    }
     if (current === revision) {
-      apply(data.settings, data.tempAllow, data.cosmeticRules, data.listCosmetics, data.listProcedural, data.listScriptlets, data[bucketKey]);
+      apply(data.settings, data.tempAllow, data.cosmeticRules, data.listCosmetics, data.listProcedural, data.listScriptlets, fast[bucketKey]);
     }
   }
   chrome.storage.local.onChanged.addListener(changes => {
-    if (!changes.settings && !changes.tempAllow && !changes.cosmeticRules && !changes.listCosmetics &&
+    if (!changes.fastCfg && !changes.settings && !changes.tempAllow && !changes.cosmeticRules && !changes.listCosmetics &&
         !changes.listProcedural && !changes.listScriptlets && (!bucketKey || !changes[bucketKey])) return;
     refresh();
   });

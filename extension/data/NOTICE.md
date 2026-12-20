@@ -33,7 +33,15 @@ The filter snapshot also includes normalized domain subsets from these projects.
 - [HaGeZi](https://github.com/hagezi/dns-blocklists) Threat Intelligence Feeds mini, Badware Hoster, Microsoft Tracker, Apple Tracker and Amazon Tracker.
 - [Fanboy’s Annoyance List](https://easylist.to/easylist/fanboy-annoyance.txt) from the EasyList project.
 - [Peter Lowe’s Ad and tracking server list](https://pgl.yoyo.org/adservers/).
-- [uBlock Origin contributors](https://github.com/uBlockOrigin/uAssets) Privacy and Badware risks filters.
+- [uBlock Origin contributors](https://github.com/uBlockOrigin/uAssets) Privacy, Badware risks, Unbreak, Quick fixes, and Resource abuse filters (GPLv3).
+- [HaGeZi](https://github.com/hagezi/dns-blocklists) Samsung Tracker and Xiaomi Tracker lists (GPLv3).
+- [EasyList Germany](https://easylist.to/easylistgermany/easylistgermany.txt) from the EasyList project (GPLv3).
+- [AdGuard Other Annoyances filter](https://github.com/AdguardTeam/AdguardFilters) (GPLv3).
+
+## Optional strict feeds & bundled components (v0.26+)
+
+- Optional opt-in [HaGeZi DNS Blocklists](https://github.com/hagezi/dns-blocklists) (Multi PRO++, Multi ULTIMATE, Threat Intelligence Feeds - medium, TikTok Extended Tracker, Blocklist Referral, Social Networks), downloaded only when explicitly enabled by the user (GPLv3).
+- Bundled Twitch playlist replacement logic derived from [TwitchAdSolutions (VAFT)](https://github.com/Helli24/TwitchAdSolutions); see `TwitchAdSolutions-LICENSE.txt` for full license terms.
 
 ## Additional sources in 0.23 and 0.24
 

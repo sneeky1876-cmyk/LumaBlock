@@ -29,12 +29,13 @@ function targetFrame(step) {
 }
 
 function announce(tabId, enabled) {
-  const title = enabled ? 'Veyl · Picking an element · Esc to cancel' : chrome.runtime.getManifest().action.default_title
+  const title = enabled ? 'VeltGuard · Picking an element · Esc to cancel' : chrome.runtime.getManifest().action.default_title
   chrome.action.setTitle({tabId,title}).catch(()=>{})
   chrome.runtime.sendMessage({type:'pickerState',tabId,enabled}).catch(()=>{})
 }
 
 chrome.runtime.onConnect.addListener(port=>{
+  if (port.sender?.id !== chrome.runtime.id) return
   const tabId = port.sender?.tab?.id
   if (port.name !== 'element-picker' || port.sender.frameId !== 0 || !Number.isInteger(tabId)) return
   active.set(tabId,port)

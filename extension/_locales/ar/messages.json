@@ -1,0 +1,146 @@
+{
+  "extDesc": {
+    "message": "احظر الإعلانات والمتتبعات والنوافذ المنبثقة مع تحكم محلي وإحصاءات خاصة."
+  },
+  "navDashboard": {
+    "message": "لوحة التحكم"
+  },
+  "navOverview": {
+    "message": "نظرة عامة"
+  },
+  "navProtection": {
+    "message": "الحماية"
+  },
+  "navSecurity": {
+    "message": "الأمان"
+  },
+  "navFiltering": {
+    "message": "التصفية"
+  },
+  "navFilterLists": {
+    "message": "قوائم الفلاتر"
+  },
+  "navPicked": {
+    "message": "العناصر المخفية"
+  },
+  "navTools": {
+    "message": "الأدوات"
+  },
+  "navAdvanced": {
+    "message": "متقدم"
+  },
+  "navPreferences": {
+    "message": "التفضيلات"
+  },
+  "globalProtection": {
+    "message": "الحماية الشاملة"
+  },
+  "currentSite": {
+    "message": "الموقع الحالي"
+  },
+  "blockedOnSite": {
+    "message": "المحظور في هذا الموقع"
+  },
+  "blockedAllTime": {
+    "message": "إجمالي المحظور"
+  },
+  "pickElement": {
+    "message": "تحديد عنصر"
+  },
+  "openSettings": {
+    "message": "فتح الإعدادات"
+  },
+  "allTimeBlocks": {
+    "message": "إجمالي الحظر"
+  },
+  "activeRules": {
+    "message": "القواعد النشطة"
+  },
+  "listedDomains": {
+    "message": "النطاقات المدرجة"
+  },
+  "securityLayers": {
+    "message": "طبقات الأمان"
+  },
+  "blockingActivity": {
+    "message": "نشاط الحظر"
+  },
+  "byCategory": {
+    "message": "حسب الفئة"
+  },
+  "manageProtection": {
+    "message": "إدارة الحماية"
+  },
+  "viewRequestLog": {
+    "message": "سجل الطلبات"
+  },
+  "protectionPresets": {
+    "message": "ملفات الحماية"
+  },
+  "presetMinimal": {
+    "message": "أساسي"
+  },
+  "presetStandard": {
+    "message": "قياسي"
+  },
+  "presetStrict": {
+    "message": "صارم"
+  },
+  "runSecurityCheck": {
+    "message": "فحص الأمان"
+  },
+  "securityOverview": {
+    "message": "نظرة عامة على الأمان"
+  },
+  "addList": {
+    "message": "إضافة قائمة"
+  },
+  "updateAll": {
+    "message": "تحديث الكل"
+  },
+  "builtinLists": {
+    "message": "القوائم المدمجة"
+  },
+  "customLists": {
+    "message": "القوائم المخصصة"
+  },
+  "regionalListsTitle": {
+    "message": "القوائم الإقليمية واللغوية"
+  },
+  "regionalListsDesc": {
+    "message": "قوائم اختيارية حسب اللغة يتم تنزيلها عند التفعيل فقط وتحديثها تلقائياً."
+  },
+  "advancedListsTitle": {
+    "message": "قوائم متقدمة"
+  },
+  "myFilters": {
+    "message": "فلاتري"
+  },
+  "applyChanges": {
+    "message": "تطبيق التغييرات"
+  },
+  "revert": {
+    "message": "تراجع"
+  },
+  "appearance": {
+    "message": "المظهر"
+  },
+  "languageLabel": {
+    "message": "اللغة"
+  },
+  "languageAuto": {
+    "message": "تلقائي (المتصفح)"
+  },
+  "backupRestore": {
+    "message": "النسخ الاحتياطي والاستعادة"
+  },
+  "exportSettings": {
+    "message": "تصدير الإعدادات"
+  },
+  "importSettings": {
+    "message": "استيراد الإعدادات"
+  },
+  "clearStats": {
+    "message": "مسح الإحصاءات"
+  }
+}

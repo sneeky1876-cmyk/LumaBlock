@@ -50,8 +50,19 @@
     sheetTimer = setTimeout(syncSheet, 150)
   }
 
+  let spChannel = ''
   function notifySpotify() {
-    if (spotify && initialized) window.dispatchEvent(new CustomEvent('lumablock:spotify', {detail: active}))
+    if (spotify && initialized && spChannel) window.dispatchEvent(new CustomEvent(spChannel + ':state', {detail: active}))
+  }
+  function connectSpotify() {
+    if (spChannel) window.removeEventListener(spChannel + ':connected', spConnected)
+    spChannel = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('')
+    window.addEventListener(spChannel + ':connected', spConnected, {once: true})
+    window.dispatchEvent(new CustomEvent('lumablock:sp-connect', {detail: spChannel}))
+    notifySpotify()
+  }
+  function spConnected() {
+    window.removeEventListener('lumablock:spotify-ready', connectSpotify)
   }
 
   function report(next) {
@@ -113,7 +124,8 @@
     }
   })
   if (spotify) {
-    window.addEventListener('lumablock:spotify-ready', notifySpotify)
+    window.addEventListener('lumablock:spotify-ready', connectSpotify, {once: true})
+    connectSpotify()
     chrome.runtime.onMessage.addListener((message,sender,reply)=>{
       if (message?.type === 'audioState') reply(ad)
     })

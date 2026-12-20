@@ -3,22 +3,26 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Veyl</title>
+  <title>VeltGuard</title>
   <link rel="icon" href="logo.svg">
+  <script src="theme-boot.js"></script>
   <link rel="stylesheet" href="style.css">
   <script type="module" src="ui.js"></script>
 </head>
 <body class="popup">
 <header class="row">
-  <div class="brand">Veyl</div>
-  <button id="options" data-icon="settings" title="Open settings" aria-label="Open settings"></button>
+  <div class="brand">VeltGuard</div>
+  <div class="popup-head-actions">
+    <button id="theme-quick" title="Toggle dark mode" aria-label="Toggle dark mode"></button>
+    <button id="options" data-icon="settings" title="Open settings" aria-label="Open settings" data-i18n-title="openSettings"></button>
+  </div>
 </header>
 <main>
     <section class="hero">
       <svg id="waves" viewBox="0 0 480 160" preserveAspectRatio="xMidYMid slice" aria-hidden="true"></svg>
       <img class="status-mark" src="logo.svg" alt="">
       <div>
-        <div class="eyebrow">Global protection</div>
+        <div class="eyebrow" data-i18n="globalProtection">Global protection</div>
         <div id="status">Connecting…</div>
       </div>
       <button class="switch" role="switch" aria-label="Global protection" data-toggle="enabled" disabled></button>
@@ -38,8 +42,8 @@
       </div>
     </section>
     <section class="card counts" aria-label="Blocking activity">
-      <div title="Blocks on this website in the current tab"><span>Blocked on this site</span><strong id="site-count">–</strong></div>
-      <div><span>Blocked all time</span><strong id="lifetime">–</strong></div>
+      <div title="Blocks on this website in the current tab"><span data-i18n="blockedOnSite">Blocked on this site</span><strong id="site-count">–</strong></div>
+      <div><span data-i18n="blockedAllTime">Blocked all time</span><strong id="lifetime">–</strong></div>
     </section>
 </main>
 <div role="status" id="toast" hidden></div>
