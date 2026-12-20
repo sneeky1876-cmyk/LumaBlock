@@ -20,6 +20,7 @@ assert.equal(live.length,336)
 const matched=sites.filter(site=>live.filter(r=>r.site===site).every(usable))
 assert.ok(matched.length)
 const metrics={}
+const index=hits=>sum(weights.map((w,i)=>w*hits[i]/groups[keys[i]].length))
 for(const id of ids){
  const runs=local.runs.filter(r=>r.id===id)
  assert.deepEqual(runs.map(r=>r.round),[1,2])
@@ -36,7 +37,6 @@ for(const id of ids){
   return r.result[k].filter(Boolean).length
  })))
  const counts=countChecks(online),offline=countChecks(runs)
- const index=hits=>sum(weights.map((w,i)=>w*hits[i]/groups[keys[i]].length))
  const score=index(counts),cold=index(offline)
  if(id==='bare')assert.deepEqual(offline,[0,0,0,0,0,0,0,20])
  const rows=live.filter(r=>r.id===id&&matched.includes(r.site))
@@ -67,23 +67,6 @@ const text=(x,y,s,size=15,color=white,bold=400,anchor='start')=>'<text x="'+x+'"
 function graphic(title,kicker,height,body){
  return '<svg xmlns="http://www.w3.org/2000/svg" width="1240" height="'+height+'" viewBox="0 0 1240 '+height+'" font-family="Segoe UI, Arial, sans-serif"><title>'+escape(title)+'</title>'+box(0,0,1240,height,'#0c1017',14)+text(32,38,kicker,14,blue,700)+text(32,84,title,32,white,700)+body+'</svg>\n'
 }
-let matrix=text(32,117,environment,16,dim)+text(32,145,sub,16,dim)
-matrix+=box(28,173,1184,55)
-matrix+=text(46,207,'Online setup',17,white,600)
-order.forEach((id,i)=>matrix+=text(388+125*i,207,labels[id],16,id==='velt'?mint:white,600,'middle'))
-for(let i=-1;i<keys.length;i++){
- const y=241+(i+1)*66
- matrix+=text(42,y+24,i<0?'Weighted protection':captions[i],17,white,600)+text(42,y+46,i<0?'172 checks across seven groups':groups[keys[i]].length+' checks · '+(i===7?'reported separately':weights[i]+'% weight'),14,dim)
- order.forEach((id,j)=>{
-  const m=x(id),cx=388+125*j
-  const n=i<0?m.score:m.counts[i],ratio=i<0?n/100:n/groups[keys[i]].length
-  matrix+=box(cx-59,y,118,57,i<0?'#202e45':'#161e28',6)
-  matrix+=text(cx,y+31,i<0?pct(n):+fixed(n)+' / '+groups[keys[i]].length,18,id==='velt'?mint:white,600,'middle')
-  matrix+=box(cx-45,y+43,90,4,'#303a48',2)+box(cx-45,y+43,90*ratio,4,id==='velt'?mint:blue,2)
- })
-}
-matrix+=text(36,866,'Mean of two initialized profiles. Half points indicate inconsistent results. Higher is better. Control = Chromium without an extension.',16,dim)
-write('matrix.svg',graphic('Protection and browsing integrity','VELTGUARD   /   MANIFEST V3      •      192 CHECKS PER PROFILE      •      2 PASSES',898,matrix))
 function plots(file,title,kicker,panels,foot){
  let body=''
  panels.forEach(([label,key,unit],i)=>{
@@ -119,9 +102,9 @@ const docs=['# VeltGuard performance and protection benchmarks',
  'Chromium Manifest V3 · '+local.time.slice(0,10)+' · Default settings · '+live.length+' live visits · '+local.runs.length*10+' measured local page loads',
  '**Scope.** This project-maintained test covers six products plus a control. Each profile gets 172 protection and 20 integrity checks. The index is specific to these fixtures. It cannot establish the fraction of ads blocked on the web or prove interruption-free streaming.',
  environment+' · '+sub,
- '[Download the interactive HTML report](https://github.com/sneeky1876-cmyk/LumaBlock/releases/download/v'+x('velt').version+'/VeltGuard-benchmarks.html) · [Method and reproduction](METHOD.md) · [Probe definitions](cases.mjs) · [Every result](checks.csv) · [Live data A](live.json) · [Live data B](extra.json)',
+ '[Download the interactive HTML report](https://github.com/sneeky1876-cmyk/LumaBlock/releases/download/v0.31.5/VeltGuard-benchmarks.html) · [Method and reproduction](METHOD.md) · [Probe definitions](cases.mjs) · [Every result](checks.csv) · [Live data A](live.json) · [Live data B](extra.json)',
  '## Protection after online initialization',
- '![Protection by group and product](matrix.svg)',
+ '![Protection by group and product](matrix.png)\n\n![Protection versus worker heap](frontier.png)',
  table(['Product','Version','Weighted','Hits / 172','Integrity / 20','Offline index'],[...order].sort((a,b)=>x(b).score-x(a).score).map(id=>[names[id],x(id).version||'—',pct(x(id).score),sum(x(id).counts.slice(0,7)),x(id).counts[7],pct(x(id).cold)])),
  'The main test restarts profiles after an online setup window. The offline column uses a fresh install with no list downloads. Differences in downloaded rules, setup time, restart behavior and list defaults can all change the outcome. These are measurements of the tested configurations only.',
  '### Where VeltGuard fell short',
@@ -162,4 +145,17 @@ for(const data of [primed,local])for(const round of [1,2])for(const [k,list] of 
 write('checks.csv',lines.map(row=>row.join(',')).join('\n')+'\n')
 
 import {dashboard} from './dashboard.mjs'
-dashboard({lines,metrics,order,labels,matched,sites,live,usable})
+const minimal=read('minimal'),active=read('minimal-primed')
+for(const d of [minimal,active]){
+ assert.equal(d.chromium,local.chromium)
+ assert.deepEqual(d.runs.map(r=>r.round),[1,2])
+ for(const r of d.runs){
+  assert.equal(r.preset,'minimal')
+  assert.equal(r.sha256,local.runs.find(r=>r.id==='velt').sha256)
+  for(const k of keys)assert.equal(r.result[k].length,groups[k].length)
+ }
+}
+const counts=keys.map(k=>avg(active.runs.map(r=>r.result[k].filter(Boolean).length)))
+metrics.minimal={counts,score:index(counts),heap:mib(avg(minimal.runs.map(r=>r.memory))),archive:metrics.velt.archive,
+ start:avg(minimal.runs.map(r=>r.startup)),...Object.fromEntries(['task','load'].map(key=>['story'+key,avg(minimal.runs.flatMap(r=>r.samples.filter(a=>a.kind==='story').map(a=>a[key])))]))}
+dashboard({local,lines,metrics,order,labels,matched,sites,live,usable})

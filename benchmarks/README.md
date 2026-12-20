@@ -6,11 +6,13 @@ Chromium Manifest V3 · 2026-12-20 · Default settings · 336 live visits · 140
 
 Windows 11 Pro 10.0.26300 x64   /   AMD Ryzen 7 9800X3D 8-Core Processor (16 threads)   /   31.1 GiB RAM · Chromium 161.0.8219.4    /    Node v24.18.0    /    2026-12-20 UTC
 
-[Download the interactive HTML report](https://github.com/sneeky1876-cmyk/LumaBlock/releases/download/v0.31.4/VeltGuard-benchmarks.html) · [Method and reproduction](METHOD.md) · [Probe definitions](cases.mjs) · [Every result](checks.csv) · [Live data A](live.json) · [Live data B](extra.json)
+[Download the interactive HTML report](https://github.com/sneeky1876-cmyk/LumaBlock/releases/download/v0.31.5/VeltGuard-benchmarks.html) · [Method and reproduction](METHOD.md) · [Probe definitions](cases.mjs) · [Every result](checks.csv) · [Live data A](live.json) · [Live data B](extra.json)
 
 ## Protection after online initialization
 
-![Protection by group and product](matrix.svg)
+![Protection by group and product](matrix.png)
+
+![Protection versus worker heap](frontier.png)
 
 | Product | Version | Weighted | Hits / 172 | Integrity / 20 | Offline index |
 | --- | ---: | ---: | ---: | ---: | ---: |

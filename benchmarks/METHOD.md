@@ -10,7 +10,6 @@ npm run bench:download
 npm run bench:local
 npm run bench:live
 npm run bench:report
-node benchmarks/verify.mjs
 ```
 
 [Download script](download.mjs) fetches public CRX3 packages over HTTPS from Google's update service into ignored output/lab. It extracts the ZIP payload without store metadata. Use a clean folder for new versions. The harness launches these packages unpacked, outside the user's browser profile. The published [local results](local.json) include archive hashes and versions. Google serves current releases, so re-running later can select different versions. To repeat a historical run, retain the original CRX files and extracted directories locally. VeltGuard uses dist/VeltGuard-store, with debug feedback removed. Original CRX files and private test certificates stay out of Git.
@@ -20,6 +19,12 @@ node benchmarks/verify.mjs
 Google Chrome Web Store package links for [uBlock Origin Lite](https://chromewebstore.google.com/detail/ublock-origin-lite/ddkjiahejlhfcafbddmgiahcphecmpfh), [Ghostery](https://chromewebstore.google.com/detail/ghostery-adblocker-for-pr/mlomiejdfkolichcflejclcbmpeaniij), [AdGuard](https://chromewebstore.google.com/detail/adguard-adblocker/bgnkhhnnamicmpeenaelnjfhikgbkllg), [DuckDuckGo](https://chromewebstore.google.com/detail/duckduckgo-search-tracker/bkdgflcldnnnapblkhphbgpggdiikppg) and [Adblock Plus](https://chromewebstore.google.com/detail/adblock-plus-free-ad-bloc/cfhdojbkjhnklbpkdaibdccddilifddb). Competitor packages remain under their publishers' licenses and are not redistributed.
 
 The report generator writes a self-contained HTML dashboard into dist, and creates the Markdown, SVG plots and [per-probe CSV](checks.csv) here. A value of 1 in the CSV indicates a positive protection outcome or, for integrity probes, preserved content. The public website runs are separate. The supplemental live batch and online initialization checks ran concurrently on the test PC. All local timing measurements finished before this batch.
+
+## Reading the matrix and frontier
+
+The matrix shows five products. The supporting tables and downloadable dashboard retain Adblock Plus and the control. For the main index, use 172 protection probes and keep 20 integrity checks separate. Highlighting uses the first number in each row, with lower values preferred for time, heap and archive size. Ties share the highlight.
+
+The plot pairs the initialized protection index with the offline worker heap. Each coordinate uses a mean of two profiles. [Minimal setup](minimal-primed.json) and [Minimal memory](minimal.json) were measured separately using the same 0.31.4 build. The harness applies the Minimal settings, verifies the saved values and runs the same probes. The size of the difference between two heap snapshots should not be interpreted as a consistent memory advantage. The default comparison covers 140 timed loads. The extra preset adds 20 timed loads. To reproduce the exact historical extension build, use the 0.31.4 release ZIP in dist/VeltGuard-store and retain the original ZIP as dist/VeltGuard-v0.31.4-store.zip instead of packing the latest source.
 
 ## Test boundaries
 

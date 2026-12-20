@@ -19,7 +19,9 @@
 
 [See the full comparison, charts and raw data](benchmarks/README.md) for VeltGuard, uBlock Origin Lite, Ghostery, AdGuard, Adblock Plus, DuckDuckGo and unmodified Chromium. The local suite measures filtering separately from browsing integrity. The live comparison includes all attempts and lists exclusions. This project runs its own tests.
 
-![Protection and browsing integrity](benchmarks/matrix.svg)
+![Protection and browsing integrity](benchmarks/matrix.png)
+
+![Protection versus worker heap](benchmarks/frontier.png)
 
 ## Build & Install
 

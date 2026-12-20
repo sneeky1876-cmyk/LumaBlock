@@ -8,6 +8,15 @@ import {join} from 'node:path'
 import {launch,ids,dir} from './common.mjs'
 import {groups,ads,trackers,miners,paths,cosmetics,assets,content,params} from './cases.mjs'
 const lab='output/lab/'
+const minimal=process.argv.includes('--minimal')
+async function applyMinimal(ctx,w){
+ const ui=await ctx.newPage()
+ await ui.goto(new URL('/ui/options.html#protection',w.url()).href)
+ const {presets}=await import('../extension/core.js')
+ const response=await ui.evaluate(patch=>chrome.runtime.sendMessage({type:'set',patch}),presets.minimal)
+ if(!response?.ok)throw Error(response?.error||'Could not apply preset')
+ await ui.close()
+}
 const primed=process.argv.includes('--primed')
 execFileSync('openssl',['req','-x509','-newkey','rsa:2048','-nodes','-days','1','-subj','/CN=publisher.test','-keyout',lab+'local.key','-out',lab+'local.crt'],{stdio:'ignore'})
 const origin='https://publisher.test'
@@ -129,6 +138,7 @@ async function prepare(order){
    const profile=fs.mkdtempSync(join(os.tmpdir(),'vg-setup-'))
    const {ctx,w}=await launch(id,undefined,profile)
    try{
+    if(minimal)await applyMinimal(ctx,w)
     await wait(15000)
     const online=w?await w.evaluate(async()=>[(await chrome.declarativeNetRequest.getEnabledRulesets()).length,(await chrome.declarativeNetRequest.getDynamicRules()).length]):[]
     profiles[id]={profile,online}
@@ -140,12 +150,20 @@ async function prepare(order){
 }
 try{
 for(let round=1;round<=(process.env.SMOKE?1:2);round++){
- const order=round===1?ids:[...ids].reverse()
+ const order=minimal?['velt']:round===1?ids:[...ids].reverse()
  const prepared=primed?await prepare(order):{}
  for(const id of order){
  const {profile,online}=prepared[id]||{}
  const {ctx,w,startup,info}=await launch(id,port,profile)
  try{
+ if(minimal){
+  if(!primed)await applyMinimal(ctx,w)
+  const {presets}=await import('../extension/core.js')
+  const settings=await w.evaluate(async()=>(await chrome.storage.local.get('settings')).settings)
+  for(const [key,value] of Object.entries(presets.minimal))if(settings[key]!==value)throw Error(key+" value "+JSON.stringify(settings[key]))
+  info.preset='minimal'
+  info.dynamic=(await w.evaluate(async()=>await chrome.declarativeNetRequest.getDynamicRules())).length
+ }
  data.chromium=ctx.browser().version()
  const p=await ctx.newPage()
  const samples=[]
@@ -168,7 +186,7 @@ for(let round=1;round<=(process.env.SMOKE?1:2);round++){
  const counts=Object.values(result).map(a=>a.filter(Boolean).length)
  console.log(id,counts.join('/'),samples[0],memory)
  data.runs.push({round,id,online,finalSets,...info,...pkg(id),startup,memory,samples,result})
- fs.writeFileSync(process.env.SMOKE?'output/lab/smoke.json':primed?'benchmarks/primed.json':'benchmarks/local.json',JSON.stringify(data,null,2))
+ fs.writeFileSync(process.env.SMOKE?'output/lab/smoke.json':minimal?(primed?'benchmarks/minimal-primed.json':'benchmarks/minimal.json'):primed?'benchmarks/primed.json':'benchmarks/local.json',JSON.stringify(data,null,2))
  }finally{
   await ctx.close()
   if(profile && profile.startsWith(join(os.tmpdir(),'vg-setup-')))fs.rmSync(profile,{recursive:true,force:true,maxRetries:4})
