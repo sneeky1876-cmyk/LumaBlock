@@ -248,6 +248,7 @@
           <option value="popupHosts">Pop-ups</option>
           <option value="scams">Scams</option>
           <option value="annoyances">Annoyances</option>
+          <option value="unbreak">Unbreak</option>
         </select>
       </div>
       <ul id="builtin-filters"></ul>
@@ -274,6 +275,21 @@
       <ul id="blocked"></ul>
     </section>
     <section class="card rule">
+      <h2>Per-site third-party rules</h2>
+        <p>Allow or block third-party requests from a target domain on a specific site and its subdomains. Remove a rule to return to inherited filtering.</p>
+        <form id="site-rule-form" class="site-rule-form">
+          <label>Site<input id="rule-site" required placeholder="news.example.org" autocomplete="off" spellcheck="false"></label>
+          <label>Third-party domain<input id="rule-target" required placeholder="cdn.example.net" autocomplete="off" spellcheck="false"></label>
+          <label>Action<select id="rule-action"><option value="block">Block</option><option value="allow">Allow</option></select></label>
+          <button class="primary">Save rule</button>
+        </form>
+        <div class="row rule-search-row">
+          <input type="search" id="rules-search" placeholder="Filter by site or target…" aria-label="Filter per-site rules" spellcheck="false">
+          <span class="muted" id="rules-count" role="status"></span>
+        </div>
+      <ul id="siteRules"></ul>
+    </section>
+    <section class="card rule">
       <h2>Scam warning exceptions</h2>
       <p>Remove a trusted site to restore scam warnings.</p>
       <ul id="trustedSites"></ul>
@@ -298,13 +314,16 @@
     <div class="row heading">
       <h1>Request log</h1>
       <div class="row">
+          <button class="secondary" id="logger-live" aria-pressed="true" title="Automatically refresh log while visible">Live · On</button>
         <button class="secondary" id="logger-refresh" data-icon="refresh">Refresh</button>
         <button class="secondary" id="logger-clear">Clear log</button>
       </div>
     </div>
     <section class="card">
+        <p class="logger-description">Recent blocked requests. Choose a third-party domain to override filtering on its originating site.</p>
       <div class="logger-controls">
-        <input id="logger-search" type="search" placeholder="Filter by domain or URL…" aria-label="Filter log by domain or URL" autocomplete="off" spellcheck="false">
+          <input id="logger-search" type="search" placeholder="Search site, domain, URL or rule…" aria-label="Search request log" autocomplete="off" spellcheck="false">
+          <select id="logger-site" aria-label="Filter log by originating site"><option value="">All sites</option></select>
         <select id="logger-category" aria-label="Filter log by category">
           <option value="all">All categories</option>
           <option value="ads">Ads</option>
@@ -314,6 +333,7 @@
           <option value="custom">Custom</option>
           <option value="scams">Scams</option>
         </select>
+          <select id="logger-type" aria-label="Filter log by resource type"><option value="">All resource types</option></select>
       </div>
       <p class="muted" id="logger-count">Showing 0 entries</p>
       <ul id="logger-list"></ul>
@@ -327,7 +347,7 @@
         <p>Block requests using domains, hosts files or basic Adblock rules. Up to 8 MB per file.</p>
         <details><summary>Supported rules</summary>
           <p>One entry per line</p>
-          <code>ads.example.org<br>0.0.0.0 ads.example.org<br>||ads.example.org^<br>||ads.example.org^$third-party<br>@@||allowed.example.org^<br>||ads.example.org/banner$script,image<br>example.org##.promo-banner</code>
+          <code>ads.example.org<br>0.0.0.0 ads.example.org<br>||ads.example.org^<br>||ads.example.org^$third-party,domain=site.org<br>@@||allowed.example.org^$domain=site.org<br>||ads.example.org/banner$script,image<br>example.org##.promo-banner<br>example.org##.card:has-text(Sponsored):upward(1)<br>example.org##+js(set, canRunAds, true)<br>example.org##+js(aopr, adblockDetect)</code>
           <p>Other advanced options are skipped. Subscribe to an HTTPS list URL or upload a local file.</p>
         </details>
         <div class="sub-row">

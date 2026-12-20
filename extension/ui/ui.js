@@ -15,7 +15,8 @@ const filterCategories = {
   extended: {label:'Extended', cls:'extended', order:2},
   popupHosts: {label:'Pop-ups', cls:'popups', order:3},
   scams: {label:'Scams', cls:'scams', order:4},
-  annoyances: {label:'Annoyances', cls:'annoyances', order:5}
+  annoyances: {label:'Annoyances', cls:'annoyances', order:5},
+  unbreak: {label:'Unbreak', cls:'custom', order:6}
 }
 const sourceCategory = new Map(sources.map(([title, category], idx) => [title, {category, idx}]))
 function formatBytes(bytes) {
@@ -285,18 +286,57 @@ function renderHealth(health, enabled) {
     $('kpi-lists').textContent = Number.isFinite(health.activeLists) ? health.activeLists + ' of ' + health.totalLists + ' lists active' : '–'
   }
 }
+const ruleModes = {allow:'Allow on site', block:'Block on site', inherit:'Inherit'}
+const rulePrefix = (site, target) => site + '>' + target + ':'
+function exactRule(site, target, settings = state?.settings) {
+  const prefix = rulePrefix(site, target)
+  const rules = settings?.siteRules || []
+  return rules.find(r => r === prefix + 'allow') ? 'allow' :
+    rules.find(r => r === prefix + 'block') ? 'block' : 'inherit'
+}
+const changeSiteRule = (site, target, mode) => mutate({type:'siteRule', site, target, mode},
+  'Site rule saved. Reload the affected website to apply changes.')
+function validHost(value) {
+  try { return value ? normalize(value) : '' } catch { return '' }
+}
+function scopedRequest(entry) {
+  const site = validHost(entry.site), target = validHost(entry.host)
+  if (!site || !target || entry.resourceType === 'main_frame' || entry.thirdParty === false ||
+      site === target || site.endsWith('.' + target) || target.endsWith('.' + site)) return null
+  return {site, target}
+}
+function updateLogOptions(id, values, placeholder) {
+  const select = $(id), previous = select.value
+  const options = [...new Set(values.filter(Boolean))].sort()
+  if (previous && !options.includes(previous)) options.push(previous)
+  if (Array.from(select.options).slice(1).map(o=>o.value).join('|') === options.join('|')) return
+  select.replaceChildren(new Option(placeholder, ''), ...options.map(value => new Option(value === '?' ? 'Unknown' : value, value)))
+  select.value = previous
+}
+let renderedLogger, loggerLive = true, loggerLoading = false, loggerRevision = 0
 function renderLogger() {
   if (popup) return
   const list = $('logger-list')
   if (!list) return
+  updateLogOptions('logger-site', loggerEntries.map(entry => entry.site || '?'), 'All sites')
+  updateLogOptions('logger-type', loggerEntries.map(entry => entry.resourceType || '?'), 'All resource types')
   const query = ($('logger-search')?.value || '').trim().toLowerCase()
   const catFilter = $('logger-category')?.value || 'all'
+  const siteFilter = $('logger-site').value, typeFilter = $('logger-type').value
+  const fingerprint = JSON.stringify([loggerEntries, query, catFilter, siteFilter, typeFilter,
+    state?.settings.siteRules, state?.settings.logMode])
+  if (fingerprint === renderedLogger) return
+  renderedLogger = fingerprint
   const filtered = loggerEntries.filter(entry => {
     if (catFilter !== 'all' && entry.category !== catFilter) return false
+    if (siteFilter && (entry.site || '?') !== siteFilter) return false
+    if (typeFilter && (entry.resourceType || '?') !== typeFilter) return false
     if (!query) return true
     return (entry.host || '').toLowerCase().includes(query) ||
       (entry.url || '').toLowerCase().includes(query) ||
-      (entry.category || '').toLowerCase().includes(query)
+      (entry.site || '').toLowerCase().includes(query) ||
+      (entry.resourceType || '').toLowerCase().includes(query) ||
+      (entry.category || '').toLowerCase().includes(query) || String(entry.ruleId || '').includes(query)
   })
   $('logger-count').textContent = 'Showing ' + format(filtered.length) + ' of ' + format(loggerEntries.length) + ' entries'
   list.replaceChildren()
@@ -304,8 +344,6 @@ function renderLogger() {
     element('li', list, state?.settings.logMode === 'counts' ? 'Only counts are saved. Change request history in Preferences to see requests.' : loggerEntries.length ? 'No matching requests.' : 'No blocked requests recorded yet.', 'muted')
     return
   }
-  const allowSet = new Set(state?.settings?.allowlist || [])
-  const blockSet = new Set(state?.settings?.blocked || [])
   for (const entry of filtered) {
     const li = element('li', list, '', 'logger-row')
     const timeStr = entry.time ? new Date(entry.time).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit',second:'2-digit'}) : ''
@@ -313,40 +351,44 @@ function renderLogger() {
     element('span', li, labels[entry.category] || entry.category || 'Other', 'logger-badge ' + (entry.category || ''))
     const target = element('div', li, '', 'logger-target')
     element('div', target, entry.host || '(unknown)', 'log-host')
+    const meta = [entry.site || 'Unknown site', entry.resourceType, entry.ruleId ? 'Rule ' + entry.ruleId : ''].filter(Boolean)
+    element('span', target, meta.join(' · '), 'logger-meta muted')
     if (entry.url) element('span', target, entry.url, 'logger-url muted').title = entry.url
     const actions = element('div', li, '', 'logger-actions')
-    let normHost = ''
-    try { if (entry.host) normHost = normalize(entry.host) } catch {}
-    if (normHost) {
-      const allowed = allowSet.has(normHost)
-      const blocked = blockSet.has(normHost)
-      const allowBtn = element('button', actions, allowed ? 'Allowed' : 'Allow', 'secondary')
-      allowBtn.disabled = allowed
-      allowBtn.onclick = () => {
-        if (!state) return
-        const nextBlocked = state.settings.blocked.filter(d => d !== normHost)
-        const nextAllow = state.settings.allowlist.includes(normHost) ? state.settings.allowlist : [...state.settings.allowlist, normHost]
-        set({blocked:nextBlocked, allowlist:nextAllow})
+    const scoped = scopedRequest(entry)
+    if (scoped && state) {
+      const {site, target: domain} = scoped
+      const mode = exactRule(site, domain)
+      for (const next of ['allow','block','inherit']) {
+        if (next === 'inherit' && mode === 'inherit') continue
+        const button = element('button', actions, next === 'inherit' ? 'Reset' : ruleModes[next], 'secondary')
+        button.disabled = mode === next
+        button.setAttribute('aria-label', ruleModes[next] + ' ' + domain + ' on ' + site)
+        button.onclick = async () => {
+          for (const control of actions.children) control.disabled = true
+          await changeSiteRule(site, domain, next)
+          renderedLogger = undefined
+          renderLogger()
+        }
       }
-      const blockBtn = element('button', actions, blocked ? 'Blocked' : 'Block', 'secondary')
-      blockBtn.disabled = blocked
-      blockBtn.onclick = () => {
-        if (!state) return
-        const nextAllow = state.settings.allowlist.filter(d => d !== normHost)
-        const nextBlocked = state.settings.blocked.includes(normHost) ? state.settings.blocked : [...state.settings.blocked, normHost]
-        set({allowlist:nextAllow, blocked:nextBlocked})
-      }
+    } else {
+      const note = element('span', actions, '—', 'muted')
+      note.title = 'Per-site rules require a recorded third-party request and its originating site.'
     }
   }
 }
 async function loadLogger() {
-  if (popup) return
+  if (popup || document.hidden || $('logger').hidden || loggerLoading) return
+  loggerLoading = true
+  const revision = loggerRevision
   try {
     const res = await send({type:'logger'})
     if (res?.error) throw Error(res.error)
+    if (revision !== loggerRevision) return
     loggerEntries = Array.isArray(res?.log) ? res.log : []
     renderLogger()
   } catch (error) { notify(error.message) }
+  finally { loggerLoading = false }
 }
 function notify(message) {
   $('toast').textContent = message
@@ -356,6 +398,35 @@ function notify(message) {
 }
 function pauseMinutes(settings) {
   return choices.pauseDuration.includes(settings.pauseDuration) ? settings.pauseDuration : defaults.pauseDuration
+}
+
+function renderSiteRules(settings = state?.settings) {
+  const list = $('siteRules')
+  const query = $('rules-search').value.trim().toLowerCase()
+  const rules = settings?.siteRules || []
+  const filtered = rules.filter(raw => raw.toLowerCase().includes(query)).sort()
+  list.replaceChildren()
+  $('rules-count').textContent = filtered.length + ' of ' + rules.length + ' rules'
+  if (!filtered.length) element('li', list, rules.length ? 'No matching rules.' : 'No per-site third-party rules yet.', 'muted')
+  for (const raw of filtered) {
+    const m = /^([^>:]+)>([^>:]+):(allow|block)$/.exec(raw)
+    if (!m) continue
+    const [,site,target,mode] = m
+    const item = element('li', list, '', 'row')
+    const info = element('div', item, '', 'grow')
+    element('div', info, site + ' → ' + target)
+    element('span', info, mode === 'allow' ? 'Allow third-party on site' : 'Block third-party on site', 'muted')
+    const edit = element('button', item, 'Edit')
+    edit.onclick = () => {
+      $('rule-site').value = site
+      $('rule-target').value = target
+      $('rule-action').value = mode
+      $('rule-action').focus()
+    }
+    const remove = element('button', item, 'Reset')
+    remove.setAttribute('aria-label', 'Reset rule for ' + target + ' on ' + site)
+    remove.onclick = () => changeSiteRule(site, target, 'inherit')
+  }
 }
 
 function renderPicked(rules = state?.cosmeticRules || {}) {
@@ -416,6 +487,7 @@ async function refresh() {
     if (popup) {
       $('host').textContent = $('host').title = host || 'Unavailable here'
       $('site').disabled = !settings.enabled || !host
+      $('site-settings').disabled = $('site-requests').disabled = !host
       const tempActive = tempUntil > Date.now()
       const minsLeft = tempActive ? Math.max(1, Math.ceil((tempUntil - Date.now()) / 60000)) : 0
       $('site').setAttribute('aria-checked', !!host && settings.enabled && !allowedBy && !tempActive)
@@ -432,31 +504,31 @@ async function refresh() {
       $('pick').setAttribute('aria-pressed',String(!!next.picking))
       $('pick-label').textContent = next.picking ? 'Picking… Cancel' : 'Pick element'
       $('pick').title = next.picking ? 'Cancel picking (Esc)' : 'Hide an element on this site'
-      $('log-card').hidden = !tabLog.length
-      if (tabLog.length) {
-        $('log-summary').textContent = 'Blocked on this tab (' + tabLog.length + ')'
-        if (JSON.stringify(state?.tabLog) !== JSON.stringify(tabLog)) {
+      const currentLog = tabLog.filter(entry => !entry.site || entry.site === host)
+      $('log-card').hidden = !currentLog.length
+      if (currentLog.length) {
+        $('log-summary').textContent = 'Recent blocks on this tab (' + currentLog.length + ')'
+        if (JSON.stringify(state?.tabLog) !== JSON.stringify(tabLog) ||
+            state?.host !== host || JSON.stringify(state?.settings?.siteRules) !== JSON.stringify(settings.siteRules)) {
           $('tab-log').replaceChildren()
           const seen = new Map()
-          for (const entry of tabLog) {
-            const key = entry.host + '|' + entry.category
-            seen.set(key, (seen.get(key) || 0) + 1)
+          for (const entry of currentLog) {
+            const scope = scopedRequest(entry)
+            const key = entry.host + '|' + entry.category + '|' + (scope ? scope.site : '')
+            const existing = seen.get(key)
+            seen.set(key, {entry, scope, count:(existing?.count || 0) + 1})
           }
-          for (const [key, count] of seen) {
-            const [blockedHost, cat] = key.split('|')
+          for (const {entry,scope,count} of seen.values()) {
+            const {host:blockedHost,category:cat} = entry
             const li = element('li', $('tab-log'), '', 'row log-item')
             const info = element('div', li, '', 'grow')
             element('div', info, blockedHost, 'log-host')
             element('span', info, (labels[cat] || cat) + (count > 1 ? ' × ' + count : ''), 'muted')
-            if (host && blockedHost) {
-              const allowBtn = element('button', li, settings.blocked.includes(blockedHost) ? 'Unblock domain' : 'Pause on site')
-              allowBtn.onclick = () => {
-                if (state.settings.blocked.includes(blockedHost)) {
-                  set({blocked: state.settings.blocked.filter(d => d !== blockedHost)})
-                } else if (!state.settings.allowlist.includes(host)) {
-                  set({allowlist: [...state.settings.allowlist, host]})
-                }
-              }
+            if (scope) {
+              const {site,target} = scope
+              const allowed = exactRule(site, target, settings) === 'allow'
+              const button = element('button', li, allowed ? 'Allowed · Undo' : 'Allow on site')
+              button.onclick = () => changeSiteRule(site, target, allowed ? 'inherit' : 'allow')
             }
           }
         }
@@ -468,9 +540,11 @@ async function refresh() {
       for (const key of Object.keys(choices)) $(key).value = settings[key] ?? defaults[key]
       $('theme').value = settings.theme
       if (settings.logMode !== state?.settings.logMode) {
+        loggerRevision++
         loggerEntries = []
+        renderedLogger = undefined
         $('logger-list').replaceChildren()
-        if (!popup && !$('logger').hidden) loadLogger()
+        if (loggerLive && !$('logger').hidden) loadLogger()
       }
       $('tab-details').disabled = false
       $('tab-details').setAttribute('aria-checked',String(next.showTabDetails))
@@ -508,6 +582,7 @@ async function refresh() {
           remove.onclick = () => set({[key]:state.settings[key].filter(d => d !== domain)})
         }
       }
+      if (JSON.stringify(settings.siteRules || []) !== JSON.stringify(state?.settings?.siteRules)) renderSiteRules(settings)
       if (!$('picked').hidden && JSON.stringify(cosmeticRules) !== JSON.stringify(state?.cosmeticRules)) {
         renderPicked(cosmeticRules)
       }
@@ -542,6 +617,14 @@ if (popup) {
     if (message.type==='pickerState' && message.tabId===tabId) refresh()
   })
   $('options').onclick = () => chrome.runtime.openOptionsPage()
+  function openSitePage(section) {
+    const url = new URL(chrome.runtime.getURL('ui/options.html'))
+    if (state?.host) url.searchParams.set('site', state.host)
+    url.hash = section
+    chrome.tabs.create({url:url.href})
+  }
+  $('site-settings').onclick = () => openSitePage('rules')
+  $('site-requests').onclick = () => openSitePage('logger')
   $('reload').onclick = async () => { if (tabId != null) await chrome.tabs.reload(tabId); window.close() }
   $('site').onclick = () => {
     const {host, allowedBy, tempUntil, tempHost, settings:{allowlist}} = state
@@ -569,6 +652,40 @@ if (popup) {
     }
   }
   let loadingAdvanced
+  let loggerTimer
+  function syncLoggerLive() {
+    clearInterval(loggerTimer)
+    loggerTimer = undefined
+    if (loggerLive && !$('logger').hidden && !document.hidden) {
+      loggerTimer = setInterval(loadLogger, 1500)
+    }
+  }
+  document.addEventListener('visibilitychange', () => {
+    syncLoggerLive()
+    if (!document.hidden && loggerLive) loadLogger()
+  })
+  const startSite = validHost(new URLSearchParams(location.search).get('site'))
+  if (startSite) {
+    $('rule-site').value = startSite
+    $('rules-search').value = startSite
+    $('logger-site').add(new Option(startSite, startSite))
+    $('logger-site').value = startSite
+  }
+  $('rules-search').oninput = () => renderSiteRules()
+  $('site-rule-form').onsubmit = async e => {
+    e.preventDefault()
+    let site, target
+    try { site = normalize($('rule-site').value); target = normalize($('rule-target').value) }
+    catch (error) { notify(error.message); return }
+    if (site === target || site.endsWith('.' + target) || target.endsWith('.' + site)) {
+      notify('Use a third-party domain distinct from the site.')
+      return
+    }
+    const button = e.currentTarget.querySelector('button')
+    button.disabled = true
+    try { await changeSiteRule(site, target, $('rule-action').value) }
+    finally { button.disabled = false }
+  }
   function menu(open) {
     $('menu').setAttribute('aria-expanded',String(open))
     document.body.classList.toggle('menu-open',open)
@@ -593,6 +710,7 @@ if (popup) {
     }
     renderPicked()
     if (active.hash === '#logger') loadLogger()
+    syncLoggerLive()
     window.scrollTo(0,0)
   }
   window.onhashchange = navigate
@@ -605,11 +723,21 @@ if (popup) {
     }
   }
   if ($('run-security-check')) $('run-security-check').onclick = runSecurityCheck
+  if ($('logger-live')) {
+    $('logger-live').onclick = () => {
+      loggerLive = !loggerLive
+      $('logger-live').setAttribute('aria-pressed', String(loggerLive))
+      $('logger-live').textContent = loggerLive ? 'Live · On' : 'Live · Paused'
+      if (loggerLive) loadLogger()
+      syncLoggerLive()
+    }
+  }
   $('logger-refresh').onclick = loadLogger
   $('logger-clear').onclick = async () => {
     try {
       const res = await send({type:'clearLog'})
       if (!res?.ok) throw Error(res?.error || 'Could not clear log')
+      loggerRevision++
       loggerEntries = []
       renderLogger()
       notify('Request log cleared')
@@ -617,6 +745,8 @@ if (popup) {
   }
   $('logger-search').oninput = renderLogger
   $('logger-category').onchange = renderLogger
+  $('logger-site').onchange = renderLogger
+  $('logger-type').onchange = renderLogger
   $('version').textContent = 'LumaBlock v' + chrome.runtime.getManifest().version
   $('manage').onclick = () => { location.hash = 'protection' }
   $('tab-details').onclick = async () => {
@@ -694,7 +824,6 @@ chrome.storage.local.onChanged.addListener(changes => {
   if (state && (!popup || !state.showTabDetails) && changes.stats?.newValue && Object.keys(changes).length === 1) {
     chart(changes.stats.newValue)
     state.stats = changes.stats.newValue
-    if (!popup && !$('logger').hidden) loadLogger()
     return
   }
   refresh()

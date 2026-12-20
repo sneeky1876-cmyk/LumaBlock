@@ -13,21 +13,37 @@ DNS labels including punycode, lowercases them, sorts the results and removes
 duplicates. A host listed in both feeds belongs to ads. Subdomain overlaps can
 still occur between feeds.
 
-This is a subset of the original subscriptions. Paths, wildcards, regular
-expressions, other rule options, exceptions, HTML selectors and scriptlets are
-ignored. An exception on one page for an otherwise
-blocked host will also be lost. Expect some missed requests and potential site
-breakage. Allowlist an affected site while reviewing an issue.
+Built-in feeds also provide selected typed path rules, host exceptions,
+site-scoped exceptions and site-specific CSS. The merged limits are 1,200 paths,
+1,200 scoped allows and 12,000 site selectors. Each feed has its own cap.
+Unsupported modifiers are skipped. Disabling a feed rebuilds the active CSS
+buckets and network selection. A rule present in several feeds can still apply.
+
+Custom files support a subset of uBO syntax, including typed path exceptions,
+generic and scoped cosmetic rules, negative domains, text filters and a limited
+set of built-in scriptlets. The implementation is in extension/imports.js.
+For example, these three lines hide a class, make one site exempt and select
+sponsored cards on another site.
+
+```text
+##.sponsored-panel
+shop.example#@#.sponsored-panel
+news.example##.card:has-text(Sponsored)
+```
+
+Pausing removes extension-owned styles and restores eligible DOM changes.
+Reload to replay page initialization, skipped timers or suppressed listeners.
+Site overrides are the quickest way to diagnose a broken third-party embed.
 
 ## Network and validation
 
-Updates request the nine fixed URLs in the data notice. The server sees
+Updates request the 24 fixed URLs listed in extension/filters.js. The server sees
 normal connection metadata including the client's IP address. Fetch omits
 cookies, the referrer and browsing history, rejects redirects and bypasses the
 HTTP cache. No code from the subscriptions executes.
 
 Each request has a 25-second timeout and a 26 MiB decompressed limit.
-The loader checks the list title, a per-source minimum from 500 to 150,000 domains and a maximum of 400,000 entries per source. A failure rejects the entire candidate. Chrome checks every six hours for a snapshot older than the interval selected in Preferences (24 hours by default) and retains the previous rules on failure. The worker compresses the accepted JSON with gzip before writing to local storage. These checks detect many incomplete responses. They cannot
+The loader checks the list title, a per-source minimum from 0 to 150,000 domains and a maximum of 400,000 entries per source. A failure rejects the entire candidate. Chrome checks every six hours for a snapshot older than the interval selected in Preferences (24 hours by default) and retains the previous rules on failure. The worker compresses the accepted JSON with gzip before writing to local storage. These checks detect many incomplete responses. They cannot
 guarantee the upstream host selection is correct or detect all stale responses.
 Trust rests on the HTTPS publisher. The update timestamp is the local
 processing time.
@@ -45,7 +61,7 @@ git diff -- extension/data/domains.json
 
 Review additions and removals, especially short domains and shared hosting
 providers. If an upstream format change or unusual count trips validation,
-inspect both original feeds before changing the parser or thresholds. Commit
+inspect the affected feeds before changing the parser or thresholds. Commit
 the reviewed snapshot with any parser changes. The extension and the refresh
 script share the same download and parsing functions. Ordinary builds and the
 filter unit tests work offline.

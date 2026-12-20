@@ -4,7 +4,7 @@ A local-first Manifest V3 ad and tracker blocker for desktop Chromium 145+. This
 
 ## Install
 
-1. Download the private release ZIP and extract it to a permanent folder. Alternatively clone this repository and use the `extension` directory directly.
+1. Download the private release ZIP and extract it to a permanent folder. For a local build, run `npm run build` and use `dist/LumaBlock`. This build loads the per-list index only when needed.
 2. Open `chrome://extensions` in Chrome or `edge://extensions` in Edge. Enable **Developer mode** and click **Load unpacked**.
 3. Select the directory containing **manifest.json**. Keep it in place. Pin LumaBlock using the extensions menu and reload existing websites.
 4. Open a normal HTTP or HTTPS site. The badge counts blocks across navigations in the current tab. Click the shield to see the last seven days of blocking. Enable **Preferences → Show tab details in the popup** to display the per-tab count and recent requests. Click the gear for settings.
@@ -19,13 +19,14 @@ Chrome 145 introduced [top-frame domain exclusions](https://developer.chrome.com
 - **Advanced → Third-party resources** offers separate switches for scripts, frames, media and fonts. These default to off. Blocking whole resource types can break sign-in, embeds or playback. Site pauses apply to these rules.
 - **Picked elements** lists the sites and selectors saved with Pick element. Search by site or selector, remove a single rule or confirm **Reset all** to clear every picker rule, including those outside the current search. This leaves imports, filters, site rules and statistics intact. While picking, the toolbar and popup show a pulsing target. Escape or the popup button cancels. Reduced motion uses a static target.
 - **Pause for 30 min** temporarily pauses protection for the displayed site and its subdomains. Resume early from the popup. **Preferences** offers 5, 15, 30, 60 or 120 minutes, a toolbar count toggle and refresh intervals from 12 to 72 hours.
-- **Request log** shows up to 200 recent session entries with category and URL filters. Under **Preferences → Request history**, Full URLs retains the usual session details, Domains only removes paths and queries, and Counts only clears all request details while retaining counters. Clearing history also clears per-tab request details.
+- **Request log** shows up to 200 recent session entries with filters for source site, resource type, category and text. Pause the live view to inspect a request. When the main document initiator is known, allow or block a third-party host on just that site. Reset removes the specific override. Hidden logger tabs stop polling. Under **Preferences → Request history**, Full URLs retains the usual session details, Domains only removes paths and queries, and Counts only clears all request details while retaining counters. Clearing history also clears per-tab request details.
 
 - **Streaming** includes [YouTube](docs/youtube.md) startup recovery and [Spotify and SoundCloud](docs/audio.md) web filtering. To prioritize Twitch continuity, turn on **Protection → Allow lower quality during Twitch ads**. Refresh Twitch after changing protection. The bundled [TwitchAdSolutions VAFT](docs/twitch.md) uses the native player for both video and audio.
 
 - **Global protection** pauses all categories and custom blocks. An OFF badge indicates a global pause. Filter downloads have their own switch.
 - **Site switch** exempts the displayed hostname and all subdomains. A parent exception may need removal before a child can be protected. Reload after changing rules to restore or remove previously loaded content.
 - **Protection** controls ads, trackers, unsolicited pop-ups and ad-space hiding. Hiding also requires ads to be enabled. Extended protection adds HaGeZi PRO and oisd big when both ads and trackers are enabled. [Twitch protection](docs/twitch.md) hides display slots and looks for a matching clean live playlist during marked breaks. Both features default to enabled. Check list counts and update errors here. Manual updates work with automatic updates disabled.
+- **Per-site rules** supports up to 500 site and destination pairs. These apply only to third-party subresources. Site pauses take precedence.
 - **Site rules** accepts one hostname at a time, up to 2,000 entries per list. Allowlisting `news.example.org` exempts pages visited there. Blocking `ads.example.org` blocks requests to it and its subdomains on protected pages. Direct top-level visits remain available. Wildcards, paths, IPv6 literals and Adblock Plus expressions are unsupported.
 - **Preferences** follows your system or forces light or dark mode. Clearing local statistics preserves preferences and rules. Hover or focus a day to inspect its breakdown.
 
@@ -33,7 +34,7 @@ Strict popup protection, interstitial hiding and scam warnings start enabled. Un
 
 ## Privacy and permissions
 
-Twitch protection can request alternate playback directly from Twitch using signed-out or current Twitch session headers. The [21 built-in sources](extension/filters.js) and user subscriptions are fetched over HTTPS. List providers receive the connection IP address. Filter downloads omit credentials and referrers. Optional SponsorBlock queries send a four-character video ID hash prefix to sponsor.ajay.app. User scripts can make their own requests. Filter data, settings, imported files and aggregate counters stay in local storage. Recent request URLs and per-tab counters use browser session storage.
+Twitch protection can request alternate playback directly from Twitch using signed-out or current Twitch session headers. The [24 built-in sources](extension/filters.js) and user subscriptions are fetched over HTTPS. List providers receive the connection IP address. Filter downloads omit credentials and referrers. Optional SponsorBlock queries send a four-character video ID hash prefix to sponsor.ajay.app. User scripts can make their own requests. Filter data, settings, imported files and aggregate counters stay in local storage. Recent request URLs and per-tab counters use browser session storage.
 
 | Capability | Purpose |
 | --- | --- |

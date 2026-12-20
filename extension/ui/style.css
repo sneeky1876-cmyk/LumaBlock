@@ -208,6 +208,8 @@ li:last-child {padding-bottom:0}
 .sub-row input {margin-bottom:0!important;flex:1!important}
 .sub-row button {margin-top:0!important}
 .site-actions {display:flex;gap:8px;margin-top:11px;padding-top:11px;border-top:1px solid var(--line)}
+.site-links {display:flex;gap:16px;justify-content:center;margin-top:12px;padding-top:10px;border-top:1px solid var(--line);font-size:12px;color:var(--muted)}
+.site-links svg {width:15px;height:15px}
 .small-btn {flex:1;padding:7px 10px;font-size:12px;border-radius:8px}
 #tab-log {max-height:160px;overflow:auto;margin-top:8px}
 .log-item {padding:8px 0!important;font-size:12px}
@@ -235,7 +237,9 @@ li:last-child {padding-bottom:0}
 .filter-badge {display:inline-flex;align-items:center;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:650;background:color-mix(in srgb,var(--color,var(--muted)) 15%,transparent);color:var(--color,var(--muted))}
 
 .logger-controls {display:flex;gap:10px;margin-bottom:10px;flex-wrap:wrap}
-.logger-controls input {min-width:200px}
+.logger-controls input {flex-basis:100%}
+.logger-controls select {flex:1;min-width:0;max-width:100%}
+.logger-description {font-size:13px;margin:0 0 14px}
 #logger-count {margin:0 0 10px;font-size:12.5px}
 #logger-list {max-height:560px;overflow:auto}
 .logger-row {display:grid;grid-template-columns:72px 86px minmax(0,1fr) auto;align-items:center;gap:12px;padding:10px 8px!important;font-size:13px;border-radius:8px}
@@ -243,10 +247,15 @@ li:last-child {padding-bottom:0}
 .logger-time {font-family:ui-monospace,"Cascadia Code","Consolas",monospace;font-size:11.5px;color:var(--muted);white-space:nowrap}
 .logger-badge {display:inline-flex;align-items:center;justify-content:center;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:650;background:color-mix(in srgb,var(--color,var(--muted)) 15%,transparent);color:var(--color,var(--muted))}
 .logger-target {min-width:0}
+.logger-meta {display:block;font-size:11.5px;line-height:1.55;overflow-wrap:anywhere}
 .logger-url {display:block;font-family:ui-monospace,"Cascadia Code","Consolas",monospace;font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.logger-actions {display:flex;gap:6px;flex-shrink:0}
-.logger-actions button {padding:5px 10px;font-size:12px}
+.logger-actions {display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;max-width:180px}
+.logger-actions button {padding:5px 8px;font-size:11.5px}
 #logger-clear {color:var(--danger)}
+.site-rule-form {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto auto;gap:10px;align-items:end;margin:16px 0 20px}
+.site-rule-form label {display:grid;gap:6px;font-size:12.5px;min-width:0;color:var(--muted)}
+.site-rule-form input,.site-rule-form select {width:100%;font-weight:400;color:var(--ink)}
+.rule-search-row {margin-bottom:8px;font-size:12.5px}
 
 .security-overview-head {flex-wrap:wrap;gap:14px}
 .security-heading {display:flex;align-items:center;gap:8px;margin-bottom:2px}
@@ -376,6 +385,10 @@ nav a[aria-current=page] {background:var(--tint);color:var(--accent);font-weight
   .kpi-card:nth-child(3){border:0}
   .logger-row {grid-template-columns:1fr auto;gap:6px 10px}
   .logger-time,.logger-badge {justify-self:start}
+  .logger-target {grid-column:1 / -1}
+  .logger-actions {grid-column:1 / -1;max-width:none;justify-content:flex-start}
+  .site-rule-form {grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+  .logger-controls select {flex:1 1 140px}
   .options #status {font-size:22px}
   .options .hero {gap:12px}
   .options .status-mark {width:38px;height:38px}
