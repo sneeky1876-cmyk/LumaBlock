@@ -52,7 +52,7 @@
     if (hostMatches(host, '2mdn.net')) return true
     if (hostMatches(host, 'spotifycdn.com') && path.startsWith('/audio/')) return true
     if (hostMatches(host, 'scdn.co') && (path.startsWith('/audio/') || path.startsWith('/mp3/'))) return true
-    if (hostMatches(host, 'akamaized.net') && path.startsWith('/audio/')) return true
+    if (/^audio-[a-z0-9-]+-spotify-com\.akamaized\.net$/.test(host) && path.startsWith('/audio/')) return true
     if (hostMatches(host, 'spotify.com') && path.startsWith('/ad-logic/')) return true
     return false
   }
@@ -177,9 +177,11 @@
 
   // 1. Allow Spotify URL-protocol RegExp checks to accept our silent MP4 data URI (uBOL).
   const origTest = RegExp.prototype.test
+  const protocolChecks = new Set(['^https?:\\/\\/', '^https?:', '^https:\\/\\/', '^https:'])
   RegExp.prototype.test = function(str) {
     if (enabled && typeof str === 'string' && str.length > 40 &&
-        str.charCodeAt(0) === 100 && str.startsWith(SILENT_PREFIX)) {
+        str.charCodeAt(0) === 100 && str.startsWith(SILENT_PREFIX) &&
+        protocolChecks.has(this.source)) {
       return origTest.call(this, 'https://')
     }
     return origTest.call(this, str)
@@ -317,10 +319,10 @@
         if (typeof value !== 'string') return value
         try {
           const prev = xhrCache.get(this)
-          if (prev?.input === value) return prev.output
+          if (prev?.input === value && prev.kind === kind) return prev.output
           const rewritten = rewriteJsonText(value, kind)
           const output = rewritten === null ? value : rewritten
-          xhrCache.set(this, { input: value, output })
+          xhrCache.set(this, { input: value, output, kind })
           return output
         } catch { return value }
       }

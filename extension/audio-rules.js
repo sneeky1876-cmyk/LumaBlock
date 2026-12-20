@@ -29,7 +29,7 @@ export const audioRules = [
   {topDomains:['open.spotify.com'], urlFilter:'||spotifycdn.com/audio/', resourceTypes:['media']},
   {topDomains:['open.spotify.com'], urlFilter:'||scdn.co/audio/', resourceTypes:['media']},
   {topDomains:['open.spotify.com'], urlFilter:'||scdn.co/mp3/', resourceTypes:['media']},
-  {topDomains:['open.spotify.com'], urlFilter:'||akamaized.net/audio/', resourceTypes:['media']},
+  {topDomains:['open.spotify.com'], urlFilter:'||audio-ak-spotify-com.akamaized.net/audio/', resourceTypes:['media']},
   {topDomains:['open.spotify.com'], requestDomains:['2mdn.net'], resourceTypes:['media']},
   {urlFilter:'||scdn.co/mp3-ad/'},
   {urlFilter:'||spotify.com/gabo-receiver-service/public/v3/events'},

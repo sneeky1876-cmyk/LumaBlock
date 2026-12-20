@@ -219,11 +219,12 @@ try {
     const adUrl = data.state_machine.tracks[2].manifest.file_urls_mp3[0].file_url
     return {
       adPassesHttpCheck: /^https?:\/\//i.test(adUrl),
+      adStillIdentifiesAsData: /^data:video\/mp4;base64,/.test(adUrl),
       otherDataFailsHttpCheck: /^https?:\/\//i.test('data:text/plain,hello'),
       normalHttpsPasses: /^https?:\/\//i.test('https://open.spotify.com/')
     }
   }, tpUrl)
-  assert.deepEqual(regexResult, {adPassesHttpCheck:true, otherDataFailsHttpCheck:false, normalHttpsPasses:true})
+  assert.deepEqual(regexResult, {adPassesHttpCheck:true, adStillIdentifiesAsData:true, otherDataFailsHttpCheck:false, normalHttpsPasses:true})
 
   // 2b. Legacy v1 storage-resolve rewritten; v2 DRM song storage-resolve untouched.
   for (const v1 of [await fetchJson(srV1Url), await xhrJson(srV1Url, 'json'), await xhrJson(srV1Url, 'text')]) {
@@ -319,6 +320,8 @@ try {
     safePreview.src = 'https://p.scdn.co/mp3-preview/abc123'
     const safePodcast = document.createElement('audio')
     safePodcast.src = 'https://traffic.megaphone.fm/POD123456.mp3'
+    const sharedCdn = document.createElement('audio')
+    sharedCdn.src = 'https://podcast-edge.akamaized.net/audio/episode.mp3'
 
     return {
       swappedSrc,
@@ -329,7 +332,8 @@ try {
       sourceSwapped: sourceEl.src.startsWith('data:video/mp4;base64,'),
       safeBlob: safeBlob.src === blobUrl,
       safePreview: safePreview.src === 'https://p.scdn.co/mp3-preview/abc123',
-      safePodcast: safePodcast.src === 'https://traffic.megaphone.fm/POD123456.mp3'
+      safePodcast: safePodcast.src === 'https://traffic.megaphone.fm/POD123456.mp3',
+      safeSharedCdn: sharedCdn.src === 'https://podcast-edge.akamaized.net/audio/episode.mp3'
     }
   })
   assert.ok(mediaCheck.swappedSrc.startsWith('data:video/mp4;base64,'))
@@ -344,6 +348,7 @@ try {
   assert.equal(mediaCheck.safeBlob, true)
   assert.equal(mediaCheck.safePreview, true)
   assert.equal(mediaCheck.safePodcast, true)
+  assert.equal(mediaCheck.safeSharedCdn, true)
 
   // 3. Respects allowlist, global pause (enabled:false), ads:false, audio:false, and tempAllow (Pause 15m).
   const disableModes = [

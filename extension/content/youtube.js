@@ -4,8 +4,9 @@
     ytd-ad-slot-renderer, ytd-display-ad-renderer, ytd-promoted-sparkles-web-renderer,
     ytd-promoted-video-renderer, ytd-in-feed-ad-layout-renderer, ytd-action-companion-ad-renderer,
     ytd-companion-slot-renderer, ytd-player-legacy-desktop-watch-ads-renderer, ytm-promoted-video-renderer,
-    ytm-ad-slot-renderer, #masthead-ad, .ytp-ad-overlay-container, .ytp-ad-image-overlay,
-    ytd-rich-item-renderer:has(ytd-ad-slot-renderer), ytd-reel-video-renderer[is-ad] {
+    ytm-ad-slot-renderer, ytm-promoted-sparkles-web-renderer, #masthead-ad, .ytp-ad-overlay-container, .ytp-ad-image-overlay,
+    ytd-rich-item-renderer:has(ytd-ad-slot-renderer), ytd-reel-video-renderer[is-ad],
+    ytd-enforcement-message-view-model, tp-yt-paper-dialog:has(ytd-enforcement-message-view-model) {
       display: none !important;
     }
   `)
@@ -160,12 +161,16 @@
   document.addEventListener('timeupdate', event => {
     if (!sponsorBlockEnabled || !sponsorSegments.length) return
     const video = event.target
-    if (!(video instanceof HTMLVideoElement) || video.seeking || video.paused) return
-    if (player && player.matches('.ad-showing, .ad-interrupting')) return
+    if (!player?.isConnected || video !== (player.querySelector('video.html5-main-video') || player.querySelector('video')) ||
+        video.seeking || video.paused || sponsorVideoId !== new URLSearchParams(location.search).get('v') ||
+        player.matches('.ad-showing, .ad-interrupting')) return
     const t = video.currentTime
     for (const [start, end] of sponsorSegments) {
       if (t >= start && t < end - 0.3) {
-        try { video.currentTime = end } catch {}
+        if (Number.isFinite(video.duration) && end <= video.duration && video.seekable.length &&
+            video.seekable.end(video.seekable.length-1)>=end) {
+          try { video.currentTime = end } catch {}
+        }
         return
       }
     }
@@ -228,8 +233,8 @@
   window.addEventListener('lumablock:youtube-ready',notify)
   for (const event of ['DOMContentLoaded','yt-navigate-finish','yt-player-updated','loadedmetadata','durationchange','canplay','playing'])
     document.addEventListener(event,()=>{ syncSheets(); findPlayer() },true)
-  window.addEventListener('popstate',syncSheets)
-  window.addEventListener('hashchange',syncSheets)
+  window.addEventListener('popstate',()=>{ syncSheets(); findPlayer() })
+  window.addEventListener('hashchange',()=>{ syncSheets(); findPlayer() })
   window.addEventListener('pageshow',event=>{
     if (event.persisted && chrome.runtime?.id) load()
     else syncSheets()

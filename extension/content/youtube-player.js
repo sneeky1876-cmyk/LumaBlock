@@ -5,7 +5,23 @@
   const parse = JSON.parse
   const playerData = /"(?:adPlacements|adSlots|playerAds|videoDetails)"\s*:/
   const lengths = new Map()
-  let scheduledId, retriedId, retry
+  const scheduled = new Set()
+  let retriedId, retry, retryVideo, retryUrl
+  function rememberProgram(details, hasSchedule) {
+    if (!details?.videoId || !(Number(details.lengthSeconds)>0) || details.isLive) return
+    const id = details.videoId
+    if (hasSchedule) scheduled.add(id)
+    lengths.set(id, Number(details.lengthSeconds))
+    if (lengths.size > 32) {
+      const oldest = lengths.keys().next().value
+      lengths.delete(oldest)
+      scheduled.delete(oldest)
+    }
+  }
+  function cancelRetry() {
+    clearTimeout(retry)
+    retry = retryVideo = retryUrl = undefined
+  }
   // Some pre-rolls leave the program at HAVE_NOTHING in YouTube's buffering
   // state after the ad schedule is removed. Ask the player for a fresh load
   // once, only for a standalone video that has not started.
@@ -13,15 +29,28 @@
     const video = event.target
     const player = video.closest?.('#movie_player')
     if (!enabled || !player || !(video instanceof HTMLVideoElement)) return
-    const id = scheduledId
-    if (!id || id===retriedId || location.pathname!=='/watch') return
+    const mainVideo = player.querySelector('video.html5-main-video')
+    if (mainVideo && video!==mainVideo) return
     const url = new URL(location.href)
-    if (url.searchParams.get('v')!==id || url.hash ||
+    const id = url.searchParams.get('v')
+    if (!scheduled.has(id) || id===retriedId || url.pathname!=='/watch') return
+    if (url.hash ||
         ['list','start','t','time_continue'].some(k=>url.searchParams.has(k))) return
-    clearTimeout(retry)
-    if (event.type==='playing') { scheduledId = undefined; return }
+    if (event.type==='playing') {
+      if (player.matches('.ad-showing,.ad-interrupting')) return
+      if (!Number.isFinite(video.duration) || Math.abs(video.duration-lengths.get(id))>=1.5) return
+      scheduled.delete(id)
+      cancelRetry()
+      return
+    }
+    // Repeated waiting and durationchange events must not postpone recovery.
+    if (retry && retryVideo===video && retryUrl===url.href) return
+    cancelRetry()
+    retryVideo = video
+    retryUrl = url.href
     retry = setTimeout(()=>{
-      if (!enabled || scheduledId!==id || retriedId===id || location.href!==url.href ||
+      cancelRetry()
+      if (!enabled || !scheduled.has(id) || retriedId===id || location.href!==url.href ||
           !video.isConnected || video.paused || video.ended || video.seeking || video.error ||
           video.readyState!==0 || video.currentTime!==0 || video.buffered.length ||
           !player.matches('.ad-created:not(.ad-showing):not(.ad-interrupting)') ||
@@ -50,16 +79,20 @@
       if (!player || typeof player !== 'object') continue
       const details = player.videoDetails
       if (player.playabilityStatus && player.playabilityStatus.status !== 'OK') continue
-      if (details?.videoId && Number(details.lengthSeconds)>0 && !details.isLive) {
-        if (Array.isArray(player.adSlots) && player.adSlots.length) scheduledId = details.videoId
-        lengths.set(details.videoId, Number(details.lengthSeconds))
-        if (lengths.size > 32) lengths.delete(lengths.keys().next().value)
-      }
+      rememberProgram(details, fields.some(field=>Array.isArray(player[field]) && player[field].length))
       for (const field of fields) {
         if (Array.isArray(player[field]) && player[field].length) {
           player[field] = []
           changed = true
         }
+      }
+      if (player.adBreakHeartbeatParams) {
+        delete player.adBreakHeartbeatParams
+        changed = true
+      }
+      if (player.auxiliaryUi?.messageRenderers?.bkaEnforcementMessageViewModel) {
+        delete player.auxiliaryUi.messageRenderers.bkaEnforcementMessageViewModel
+        changed = true
       }
     }
     return changed
@@ -72,8 +105,9 @@
     enabled = event.detail === true
     if (enabled) filter(window.ytInitialPlayerResponse)
     else {
-      clearTimeout(retry)
-      scheduledId = retriedId = undefined
+      cancelRetry()
+      retriedId = undefined
+      scheduled.clear()
       lengths.clear()
     }
   })
@@ -118,17 +152,17 @@
   function playerStream() {
     const stack = []
     let quoted = false, escaped = false, name = '', key = ''
-    let hiding = 0, hidingSlots = false, hadSlots = false, lastVideoId = '', details = null
+    let hiding = 0, scheduleOwner, details = null
     const decoder = new TextDecoder()
     return new TransformStream({
       transform(bytes,controller) {
         let start = hiding ? bytes.length : 0
         for (let i=0;i<bytes.length;i++) {
           const b = bytes[i]
-          if (hidingSlots && b > 32 && b !== 93) {
-            hadSlots = true
-            hidingSlots = false
-            if (lastVideoId) scheduledId = lastVideoId
+          if (scheduleOwner && b > 32 && b !== 93) {
+            scheduleOwner.hasSchedule = true
+            rememberProgram(scheduleOwner.details, true)
+            scheduleOwner = undefined
           }
           if (details) {
             if (details.length < 65536) details.push(b)
@@ -145,7 +179,8 @@
           if (b===58) { key = name; continue }
           if (b===44) { key = ''; continue }
           if (b===123 || b===91) {
-            const parent = stack[stack.length-1]
+            const owner = stack[stack.length-1]
+            const parent = owner?.scope
             const player = !parent || parent==='batch' ||
               (parent==='player' && (key==='playerResponse' || key==='player')) ||
               (parent==='response' && key==='playerResponse')
@@ -155,7 +190,7 @@
               if (parent==='player' && fields.includes(key)) {
                 controller.enqueue(bytes.subarray(start,i+1))
                 hiding = stack.length+1
-                if (key==='adSlots') hidingSlots = true
+                scheduleOwner = owner
                 start = bytes.length
               }
             } else if (player) scope = 'player'
@@ -164,20 +199,22 @@
               scope = 'details'
               details = [b]
             }
-            stack.push(scope)
+            stack.push({scope})
             key = ''
           } else if (b===125 || b===93) {
             if (hiding && hiding===stack.length) {
               hiding = 0
-              hidingSlots = false
+              scheduleOwner = undefined
               start = i
             }
-            if (stack.pop()==='details' && details) {
+            if (stack.pop()?.scope==='details' && details) {
               try {
                 const videoDetails = parse(decoder.decode(Uint8Array.from(details)))
-                clean({videoDetails, adSlots: hadSlots ? [1] : undefined})
-                if (videoDetails?.videoId && Number(videoDetails.lengthSeconds)>0 && !videoDetails.isLive)
-                  lastVideoId = videoDetails.videoId
+                const owner = stack[stack.length-1]
+                if (owner?.scope==='player') {
+                  owner.details = videoDetails
+                  rememberProgram(videoDetails, owner.hasSchedule)
+                }
               } catch {}
               details = null
             }

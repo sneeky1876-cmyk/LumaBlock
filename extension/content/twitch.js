@@ -52,6 +52,9 @@
     const next = document.querySelector(playerSelector)
     if (next===player) return
     observer.disconnect()
+    clearTimeout(scanTimer)
+    scanTimer = undefined
+    player?.querySelectorAll('[data-luma-twitch-overlay]').forEach(node=>node.removeAttribute('data-luma-twitch-overlay'))
     player = next
     if (player) {
       observer.observe(player,{childList:true,subtree:true,characterData:true})
@@ -77,8 +80,10 @@
   }
   window.addEventListener('lumablock:vaft-ready',start)
   let revision = 0
-  function apply(settings={}) {
-    const allowed = settings.allowlist?.some(d=>host===d || host.endsWith('.'+d))
+  function apply(settings={}, tempAllow=[]) {
+    const now = Date.now()
+    const exceptions = [...(settings.allowlist ?? []), ...tempAllow.filter(entry=>entry && entry.until>now).map(entry=>entry.host)]
+    const allowed = exceptions.some(d=>host===d || host.endsWith('.'+d))
     enabled = !allowed && settings.enabled!==false && settings.ads!==false && settings.twitch!==false
     fallback = settings.twitchPreview === true
     // Keep VAFT's playback bookkeeping active even when the notice is hidden.
@@ -99,11 +104,11 @@
   })
   async function load() {
     const current = ++revision
-    const {settings} = await chrome.storage.local.get('settings')
-    if (current===revision) apply(settings)
+    const {settings,tempAllow} = await chrome.storage.local.get(['settings','tempAllow'])
+    if (current===revision) apply(settings,tempAllow)
   }
-  chrome.storage.local.onChanged.addListener(({settings})=>{
-    if (settings) { revision++; apply(settings.newValue) }
+  chrome.storage.local.onChanged.addListener(changes=>{
+    if (changes.settings || changes.tempAllow) load()
   })
   window.addEventListener('pageshow', event=>{ if (event.persisted && chrome.runtime?.id) load() })
   load()

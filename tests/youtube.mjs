@@ -26,6 +26,13 @@ const data = {videoDetails:{videoId:'fixture',lengthSeconds:'60'},playabilitySta
 const server = createServer((request,response)=>{
   if (request.url.startsWith('/youtubei/v1/get_watch')) {
     response.writeHead(200,{'content-type':'application/json'})
+    if (request.url.includes('batch-schedule')) {
+      response.end(JSON.stringify([
+        {playerResponse:{videoDetails:{videoId:'adFixture',lengthSeconds:'60'},adSlots:[{}]}},
+        {playerResponse:{videoDetails:{videoId:'plainFixture',lengthSeconds:'60'},adSlots:[]}}
+      ]))
+      return
+    }
     response.write('[{"playerResponse":{"adPla')
     setTimeout(()=>{
       response.write('cements":[{"nested":[1,2],"label":"a\\')
@@ -129,6 +136,27 @@ try {
     return length
   }),90)
   assert.equal(await timingPage.evaluate(()=>fetch('/youtubei/v1/player?malformed').then(response=>response.text())),'{"adSlots":é')
+  // Schedules from one batched player response cannot mark another video
+  // as having an interrupted pre-roll.
+  await timingPage.evaluate(async()=>{
+    history.pushState({},'','/watch?v=plainFixture')
+    await fetch('/youtubei/v1/get_watch?batch-schedule').then(response=>response.json())
+    const player=document.createElement('div')
+    player.id='movie_player'
+    player.className='ad-created'
+    player.getPlayerState=()=>3
+    player.getCurrentTime=()=>0
+    player.getVideoData=()=>({video_id:'plainFixture'})
+    window.reloads=[]
+    player.loadVideoById=id=>reloads.push(id)
+    const video=document.createElement('video')
+    Object.defineProperties(video,{duration:{value:60},paused:{value:false}})
+    player.append(video)
+    document.body.append(player)
+    video.dispatchEvent(new Event('waiting'))
+  })
+  await timingPage.waitForTimeout(1400)
+  assert.deepEqual(await timingPage.evaluate(()=>reloads),[])
   console.log(`YouTube fetch resolved at ${Math.round(timing.headers)} ms; filtered JSON available at ${Math.round(timing.body)} ms`)
   await timingPage.close()
 
@@ -148,8 +176,10 @@ try {
     Object.defineProperties(video,{duration:{value:60},paused:{value:false}})
     window.ytInitialPlayerResponse=data
     video.dispatchEvent(new Event('waiting'))
+    window.repeatWaiting=setInterval(()=>video.dispatchEvent(new Event('waiting')),100)
   },data)
-  await page.waitForFunction(()=>reloads.length===1,undefined,{timeout:3000})
+  await page.waitForFunction(()=>reloads.length===1,undefined,{timeout:1900})
+  await page.evaluate(()=>clearInterval(repeatWaiting))
   await page.evaluate(()=>document.querySelector('#stall').dispatchEvent(new Event('waiting')))
   await page.waitForTimeout(1400)
   assert.deepEqual(await page.evaluate(()=>{

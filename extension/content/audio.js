@@ -71,8 +71,8 @@
     report(!!current)
   }
   function restoreScMedia() {
-    for (const [el, prev] of scMuted) {
-      if (el.isConnected) el.muted = prev
+    for (const [el, owned] of scMuted) {
+      if (owned && el.muted) el.muted = false
     }
     scMuted.clear()
   }
@@ -85,8 +85,9 @@
       !node.closest('[aria-hidden="true"],[hidden]') && node.checkVisibility({visibilityProperty:true}))
     if (playingAd) {
       for (const media of document.querySelectorAll('audio, video')) {
-        if (!scMuted.has(media)) scMuted.set(media, media.muted)
-        if (!media.muted) media.muted = true
+        if (media.paused || media.ended || scMuted.has(media) || media.muted) continue
+        scMuted.set(media, true)
+        media.muted = true
       }
     } else if (scMuted.size) {
       restoreScMedia()
@@ -103,7 +104,8 @@
       const styleChange = attributeName === 'style' || attributeName === 'class'
       const affectsBar = target.closest?.(bar) &&
         (!styleChange || target.matches(marker) || target.querySelector(marker))
-      if (affectsAd || affectsBar ||
+      const affectsBarVisibility = attributeName && target.querySelector?.(bar)
+      if (affectsAd || affectsBar || affectsBarVisibility ||
           [...addedNodes].some(n=>n.matches?.(bar) || n.querySelector?.(bar))) {
         inspect()
         return
@@ -120,6 +122,18 @@
       active = false
       notifySpotify()
       report(false)
+    })
+  } else if (soundcloud) {
+    // Playback can start without a DOM mutation, even when the ad marker is
+    // already rendered. A manual unmute is respected until that break ends.
+    document.addEventListener('play',inspectSoundCloud,true)
+    document.addEventListener('volumechange',event=>{
+      if (scMuted.has(event.target) && !event.target.muted) scMuted.set(event.target, false)
+    },true)
+    window.addEventListener('pagehide',()=>{
+      observer.disconnect()
+      active = false
+      restoreScMedia()
     })
   }
   function apply(settings, tempAllow = []) {

@@ -103,6 +103,15 @@ try {
     assert.equal(await page.evaluate(()=>window.twitchAdSolutionsVersion),undefined)
     assert.ok(await page.locator('.stream-display-ad').isVisible())
   }
+  await set({ads:true})
+  assert.ok((await ui.evaluate(()=>chrome.runtime.sendMessage({type:'tempPause',host:'www.twitch.tv',minutes:15}))).ok)
+  await open()
+  await page.waitForTimeout(300)
+  assert.equal(await page.evaluate(()=>window.twitchAdSolutionsVersion),undefined)
+  assert.ok(await page.locator('.stream-display-ad').isVisible())
+  assert.ok((await ui.evaluate(()=>chrome.runtime.sendMessage({type:'tempResume',host:'www.twitch.tv'}))).ok)
+  await open()
+  await page.waitForFunction(()=>window.twitchAdSolutionsVersion===136)
   assert.deepEqual(outside,[])
   console.log('PASS VAFT HD and 360p native playlist replacement, audio ownership, controls, badge and exceptions')
 }finally{await ctx.close()}
