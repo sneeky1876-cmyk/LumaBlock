@@ -35,6 +35,20 @@ Pausing removes extension-owned styles and restores eligible DOM changes.
 Reload to replay page initialization, skipped timers or suppressed listeners.
 Site overrides are the quickest way to diagnose a broken third-party embed.
 
+## Optional advanced lists
+
+The six entries in extension/strict-lists.js are selected individually. Veyl fetches
+only selected feeds from HaGeZi over HTTPS. Each must match its expected URL,
+title and minimum domain count. Only plain hostname blocks are accepted. A failed
+refresh retains the prior data and displays an error on the affected list.
+The 12 MiB limit applies to these known feeds. Custom uploads retain their 8 MiB limit.
+
+The optional lists use rule 47 for subresources. Site pauses, user exceptions
+and normal unbreak rules take priority. Selecting a different optional Multi
+tier replaces the previous tier after successful validation. Existing built-in
+list settings stay unchanged. Counts overlap across feeds and do not represent
+additional unique blocks. The data is fetched on demand and is not shipped in the ZIP.
+
 ## Network and validation
 
 Updates request the 24 fixed URLs listed in extension/filters.js. The server sees

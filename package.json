@@ -1,6 +1,6 @@
 {
   "name":"lumablock",
-  "version":"0.25.0",
+  "version":"0.26.0",
   "private":true,
   "license":"GPL-3.0-only",
   "type":"module",
@@ -8,7 +8,7 @@
     "build":"node scripts/build.mjs",
     "refresh":"node scripts/refresh.mjs",
     "test":"node --test tests/*.test.js",
-    "e2e":"node tests/browser.mjs && node tests/twitch.mjs && node tests/windows.mjs && node tests/youtube.mjs && node tests/scams.mjs && node tests/audio.mjs && node tests/spotify.mjs && node tests/imports.mjs && node tests/advanced.mjs && node tests/preferences.mjs && node tests/logger-ui.mjs && node tests/compatibility.mjs && node tests/ui25.mjs"
+    "e2e":"node tests/browser.mjs && node tests/twitch.mjs && node tests/windows.mjs && node tests/youtube.mjs && node tests/scams.mjs && node tests/audio.mjs && node tests/spotify.mjs && node tests/imports.mjs && node tests/advanced.mjs && node tests/preferences.mjs && node tests/logger-ui.mjs && node tests/compatibility.mjs && node tests/ui25.mjs && node tests/strict.mjs"
   },
   "devDependencies":{"playwright":"1.66.1"}
 }

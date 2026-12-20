@@ -1,3 +1,4 @@
+import {strictSource} from './strict-lists.js'
 import {picking} from './picker-indicator.js'
 import './audio-worker.js'
 import {change,runScripts,scriptsAllowed,validSelector,parseList} from './imports.js'
@@ -297,7 +298,16 @@ async function editImports(patch) {
   if (patch.kind !== 'list') throw Error('Invalid import type.')
   const previous = await importedLists()
   let next, extra = {}
-  if (patch.action === 'personal') {
+  if (patch.action === 'strict') {
+    const source = strictSource(patch.strictId)
+    next = previous.filter(i=>i.strictId !== source.id)
+    if (patch.enabled) {
+      if (source.multi) next = next.filter(i=>!i.strictId || !strictSource(i.strictId).multi)
+      if (next.some(i=>i.url===source.url)) throw Error('This URL is already in Custom lists.')
+      next = change(next, {action:'add',kind:'list',strictId:source.id,name:'HaGeZi '+source.title,url:source.url,text:patch.text})
+      next.at(-1).enabled = true
+    }
+  } else if (patch.action === 'personal') {
     const {personalText=''} = await local.get('personalText')
     if (patch.before !== personalText) throw Error('Filters changed in another tab. Revert to load the latest version.')
     if (typeof patch.text !== 'string' || patch.text.length>200000) throw Error('Limit is 200,000 characters.')
@@ -533,7 +543,9 @@ async function ensureInitializedUnlocked(forceCheck = false) {
   rememberIds(existing)
   const hasEnabledImports = Array.isArray(listInfo) && listInfo.some(i => i?.kind === 'list' && i.enabled)
   const activeHosts = active.map(e => e.host)
-  if (missingKeys || expired || dnrNeedsRepair(existing, effectiveSettings, activeHosts, hasEnabledImports)) {
+  const expectsStrict = effectiveSettings.enabled && Array.isArray(listInfo) && listInfo.some(i=>i?.enabled && i.strictId)
+  if (missingKeys || expired || expectsStrict !== installedIds.has(47) ||
+      dnrNeedsRepair(existing, effectiveSettings, activeHosts, hasEnabledImports)) {
     await commit(effectiveSettings, undefined, false, activeHosts)
   } else {
     await restrictHistory(effectiveSettings.logMode)
@@ -561,7 +573,7 @@ async function fetchSubscriptionUpdates() {
   const updates = []
   for (const sub of subs) {
     try {
-      const text = await fetchList(sub.url, 8 * 1024 * 1024, sub.name)
+      const text = await fetchList(sub.url, (sub.strictId ? 12 : 8) * 1024 * 1024, sub.name)
       updates.push({id: sub.id, text, error: ''})
     } catch (error) {
       updates.push({id: sub.id, text: null, error: error?.message || 'Update failed.'})
@@ -772,8 +784,9 @@ async function buildHealth(settings, filters, listInfo) {
   const counts = filters?.counts || {}
   const titles = Object.keys(counts)
   const disabled = new Set(settings?.disabledFilters || [])
+  const optionalLists = (Array.isArray(listInfo) ? listInfo : []).filter(i=>i?.strictId && i.enabled)
   const activeLists = titles.filter(t => !disabled.has(t)).length
-  const customLists = Array.isArray(listInfo) ? listInfo.filter(i => i?.kind === 'list' && i.enabled).length : 0
+  const customLists = Array.isArray(listInfo) ? listInfo.filter(i => i?.kind === 'list' && i.enabled && !i.strictId).length : 0
   const totalDomains = (filters?.ads || 0) + (filters?.trackers || 0) + (filters?.extended || 0) +
     (filters?.scams || 0) + (filters?.annoyances || 0)
   const storageBytes = await local.getBytesInUse(null).catch(() => 0)
@@ -783,6 +796,7 @@ async function buildHealth(settings, filters, listInfo) {
   return {
     dnrRules: installedIds.size,
     activeLists,
+    optionalLists: optionalLists.length,
     totalLists: titles.length,
     customLists,
     totalDomains,
@@ -797,6 +811,12 @@ async function handle({type, patch, popup, tabId, host, minutes, selector, data,
   if (type === 'imports') {
     if (patch) {
       let preparedPatch = patch
+      if (patch.action==='strict') {
+        if (patch.kind!=='list' || typeof patch.enabled!=='boolean') throw Error('Invalid list selection.')
+        const source = strictSource(patch.strictId)
+        const text = patch.enabled ? await fetchList(source.url, 12*1024*1024, source.title) : ''
+        preparedPatch = {kind:'list', action:'strict', strictId:source.id, enabled:patch.enabled, text}
+      } else if (patch.strictId) throw Error('Invalid optional list action.')
       if (patch.kind === 'list' && patch.action === 'subscribe') {
         const parsed = new URL(patch.url)
         if (parsed.protocol !== 'https:') throw Error('Use an HTTPS URL.')
@@ -980,7 +1000,7 @@ async function handle({type, patch, popup, tabId, host, minutes, selector, data,
     const {settings, cosmeticRules = {}, listInfo = []} = await local.get(['settings', 'cosmeticRules', 'listInfo'])
     const subscriptions = (Array.isArray(listInfo) ? listInfo : [])
       .filter(i => i && i.kind === 'list' && typeof i.url === 'string' && /^https:\/\//i.test(i.url))
-      .map(({url, name, enabled}) => ({url, name: String(name || ''), enabled: Boolean(enabled)}))
+      .map(({url, name, enabled, strictId}) => ({url, name: String(name || ''), enabled: Boolean(enabled), ...(strictId ? {strictId} : {})}))
     return {
       ok: true,
       backup: {
@@ -1026,7 +1046,9 @@ async function handle({type, patch, popup, tabId, host, minutes, selector, data,
         const fallbackName = (typeof entry.name === 'string' && entry.name.trim())
           ? entry.name.trim().slice(0, 200)
           : (parsed.hostname + (parsed.pathname.split('/').pop() || '')).slice(0, 200) || parsed.hostname
-        subSpecs.push({url: parsed.href, name: fallbackName, enabled: Boolean(entry.enabled)})
+        const strictId = entry.strictId
+        if (strictId && strictSource(strictId).url !== parsed.href) throw Error('Invalid optional list address.')
+        subSpecs.push({url: parsed.href, name: fallbackName, enabled: Boolean(entry.enabled), strictId})
       }
     }
     await ensureInitialized()
@@ -1039,7 +1061,7 @@ async function handle({type, patch, popup, tabId, host, minutes, selector, data,
         continue
       }
       try {
-        const text = await fetchList(spec.url, 8 * 1024 * 1024, spec.name)
+        const text = await fetchList(spec.url, (spec.strictId ? 12 : 8) * 1024 * 1024, spec.name)
         const titleLine = text.replace(/^\uFEFF/, '').slice(0, 1024).split(/\r?\n|\r/).find(l => l.startsWith('! Title: '))
         const resolvedName = (spec.name || (titleLine ? titleLine.slice(9).trim() : '') || spec.url).slice(0, 200)
         fetchedSubs.push({...spec, name: resolvedName, text, error: ''})
@@ -1056,14 +1078,17 @@ async function handle({type, patch, popup, tabId, host, minutes, selector, data,
         let updated = await importedLists()
         for (const sub of fetchedSubs) {
           const idx = updated.findIndex(i => i.kind === 'list' && i.url === sub.url)
+          if (sub.strictId && idx<0 && sub.text===null) throw Error(sub.error || 'Could not restore optional list.')
           if (idx >= 0) {
+            if (sub.strictId && updated[idx].strictId !== sub.strictId) throw Error('This optional list is already a custom subscription.')
             updated = updated.map((item, i) => i === idx ? {...item, name: sub.name || item.name, enabled: sub.enabled} : item)
           } else if (sub.text !== null) {
             try {
-              updated = change(updated, {action: 'add', kind: 'list', name: sub.name, text: sub.text, url: sub.url})
+              updated = change(updated, {action: 'add', kind: 'list', name: sub.name, text: sub.text, url: sub.url, strictId:sub.strictId})
               const added = updated[updated.length - 1]
               if (added && sub.enabled) updated = change(updated, {action: 'toggle', kind: 'list', id: added.id, enabled: true})
             } catch (err) {
+              if (sub.strictId) throw err
               updated = [...updated, {
                 id: crypto.randomUUID(), kind: 'list', name: sub.name, url: sub.url,
                 enabled: sub.enabled, domains: [], third: [], allow: [], paths: [], cosmetics: {},
@@ -1078,6 +1103,8 @@ async function handle({type, patch, popup, tabId, host, minutes, selector, data,
             }]
           }
         }
+        if (updated.filter(i=>i.enabled && i.strictId && strictSource(i.strictId).multi).length>1)
+          throw Error('Choose only one optional Multi list before restoring.')
         checkPaths(updated)
         nextImports = updated
         importStorage = {

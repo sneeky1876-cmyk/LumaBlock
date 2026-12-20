@@ -1,3 +1,4 @@
+import {strictLists} from '../strict-lists.js'
 import {normalize} from '../core.js'
 const $=id=>document.getElementById(id)
 const currentKind=()=>location.hash==='#scripts'?'script':'list'
@@ -7,13 +8,15 @@ function report(text,error=false,kind=currentKind()) {
   status.classList.toggle('failed',error)
 }
 function render({items,allowed}) {
+  renderStrict(items)
+  items=items.filter(item=>!item.strictId)
   $('script-help').hidden=allowed
   for(const kind of ['script','list']) {
     const group=items.filter(i=>i.kind===kind)
     $(kind+'-total').textContent=group.filter(i=>i.enabled).length+' of '+group.length+' enabled'
     $(kind+'-items').replaceChildren()
     if(!group.length && !$(kind+'-status').classList.contains('failed'))
-      report(kind==='list'?'No custom lists added yet.':'No scripts installed.',false,kind)
+      report(kind==='list'?'No custom lists added yet.':'No custom scripts added yet.',false,kind)
   }
   for(const item of items) {
     const row=document.createElement('li')
@@ -139,4 +142,91 @@ document.addEventListener('visibilitychange',refresh)
 chrome.storage.local.onChanged.addListener(changes=>{
   if(changes.listInfo || changes.scripts) refresh()
 })
+
+let strictBusy = false
+let previousOpen
+function searchStrict() {
+  const panel=$('strict-panel')
+  const query=$('filter-search').value.trim().toLowerCase()
+  if(query && previousOpen===undefined) previousOpen=panel.open
+  let matches=0
+  for(const row of $('strict-items').children) {
+    row.hidden=!row.dataset.search.includes(query)
+    if(!row.hidden) matches++
+  }
+  panel.hidden=!!query && !matches
+  if(query) panel.open=!!matches
+  else if(previousOpen!==undefined) {
+    panel.open=previousOpen
+    previousOpen=undefined
+  }
+}
+document.addEventListener('filterSearch',searchStrict)
+
+function renderStrict(items) {
+  const installed=items.filter(i=>i.strictId && i.enabled)
+  $('strict-total').textContent=installed.length+'/'+strictLists.length
+  const root=$('strict-items')
+  const focused=document.activeElement?.dataset.strict
+  root.replaceChildren()
+  for(const source of strictLists) {
+    const item=installed.find(i=>i.strictId===source.id)
+    const row=document.createElement('li')
+    row.dataset.search=('advanced hagezi '+source.title+' '+source.risk+' '+source.warning).toLowerCase()
+    const head=document.createElement('div')
+    head.className='filter-row'
+    const label=document.createElement('label')
+    const box=document.createElement('input')
+    box.type='checkbox'
+    box.dataset.strict=source.id
+    box.checked=!!item
+    box.disabled=strictBusy
+    box.onchange=async()=>{
+      const enabled=box.checked
+      const status=$('strict-status')
+      strictBusy=true
+      for(const input of root.querySelectorAll('input')) input.disabled=true
+      status.className=''
+      status.textContent=enabled?'Downloading and checking '+source.title+'…':'Removing '+source.title+'…'
+      try {
+        const result=await chrome.runtime.sendMessage({type:'imports',patch:{kind:'list',action:'strict',strictId:source.id,enabled}})
+        if(result?.error || !result?.items) throw Error(result?.error || 'Could not change list.')
+        render(result)
+        status.textContent=source.title+(enabled?' enabled.':' removed.')
+      } catch(error) {
+        box.checked=!enabled
+        status.className='failed'
+        status.textContent=error.message
+      } finally {
+        strictBusy=false
+        for(const input of root.querySelectorAll('input')) input.disabled=false
+      }
+    }
+    label.append(box,source.title)
+    const risk=document.createElement('span')
+    risk.className='strict-risk'
+    risk.textContent=source.risk
+    const link=document.createElement('a')
+    link.href=source.url
+    link.rel='noopener noreferrer'
+    link.target='_blank'
+    link.textContent='Source'
+    link.setAttribute('aria-label','View source for '+source.title)
+    head.append(label,risk,link)
+    const note=document.createElement('span')
+    note.className='strict-note'
+    note.textContent=source.warning
+    row.append(head,note)
+    if(item) {
+      const info=document.createElement('span')
+      info.className='strict-note'+(item.error?' failed':'')
+      info.textContent=item.count.toLocaleString()+' domains · '+(item.error?'Update failed. '+item.error:'Updated '+new Date(item.updated).toLocaleDateString())
+      row.append(info)
+    }
+    root.append(row)
+    if(focused===source.id) box.focus({preventScroll:true})
+  }
+  searchStrict()
+}
+
 refresh()

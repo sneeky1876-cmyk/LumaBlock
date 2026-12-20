@@ -1,3 +1,4 @@
+import {parseStrict} from './strict-lists.js'
 import {normalize,exception,MAX_CUSTOM_PATHS} from './core.js'
 import {parseDomains} from './filters.js'
 
@@ -244,20 +245,21 @@ export function parseList(text) {
   }
 }
 
-export function change(items, {action, id, kind, name, text, host, enabled, url}) {
+export function change(items, {action, id, kind, name, text, host, enabled, url, strictId}) {
   if (action === 'add') {
     const cleanName = typeof name === 'string' ? name.trim() : ''
     if (!['list', 'script'].includes(kind) || !cleanName || cleanName.length > 255 ||
         typeof text !== 'string' || !text.trim() || text.includes('\0'))
       throw Error('Choose a nonempty UTF-8 text file.')
     const bytes = new TextEncoder().encode(text).length
-    if (bytes > (kind === 'list' ? 8 : 1) * 1024 * 1024) throw Error('This file exceeds the upload limit.')
+    if (bytes > (kind === 'list' ? (strictId ? 12 : 8) : 1) * 1024 * 1024) throw Error('This file exceeds the upload limit.')
     const item = {id: crypto.randomUUID(), kind, name: cleanName, enabled: false}
     if (kind === 'script') {
       if (!/\.js$/i.test(cleanName)) throw Error('Choose a JavaScript file (.js).')
       Object.assign(item, {host: normalize(host), code: text, bytes})
     } else {
-      Object.assign(item, parseList(text))
+      if (strictId) Object.assign(item, parseStrict(strictId,url,text), {strictId})
+      else Object.assign(item, parseList(text))
       if (url) Object.assign(item, {url, updated: Date.now(), error: ''})
     }
     if (items.some(i => i.kind === kind && ((url && i.url === url) || (!url && i.name === cleanName && i.host === item.host))))
@@ -272,8 +274,8 @@ export function change(items, {action, id, kind, name, text, host, enabled, url}
     if (typeof text !== 'string' || !text.trim() || text.includes('\0'))
       throw Error('Downloaded filter list is empty or invalid.')
     const bytes = new TextEncoder().encode(text).length
-    if (bytes > 8 * 1024 * 1024) throw Error('Filter list exceeds the 8 MB size limit.')
-    const parsed = parseList(text)
+    if (bytes > (existing.strictId ? 12 : 8) * 1024 * 1024) throw Error('Filter list exceeds the size limit.')
+    const parsed = existing.strictId ? parseStrict(existing.strictId,existing.url,text) : parseList(text)
     return items.map(i => i.id === id ? {...i, ...parsed, updated: Date.now(), error: ''} : i)
   }
   if (action !== 'toggle' || typeof enabled !== 'boolean') throw Error('Invalid import action.')

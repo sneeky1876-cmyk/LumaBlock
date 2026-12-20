@@ -58,12 +58,7 @@
       <a class="card" href="#filter-lists" data-icon="list"><span id="kpi-lists">Filter lists</span></a>
       <a class="card" href="#logger" data-icon="activity">View request log</a>
     </div>
-    <section class="card health-card" id="health-card" hidden>
-      <div class="row health-row">
-        <span class="health-label">Engine</span>
-        <span class="muted" id="engine-health"></span>
-      </div>
-    </section>
+    <div class="muted" id="storage-used" hidden></div>
   </div>
   <div id="protection" hidden>
     <h1>Protection</h1>
@@ -256,8 +251,17 @@
       <div class="filter-controls">
         <input id="filter-search" type="search" placeholder="Search filter lists…" aria-label="Search filter lists" autocomplete="off" spellcheck="false">
         <button class="secondary" id="expand-groups">Expand all</button>
-        <button class="secondary" id="enable-all-filters">Enable all</button>
+        <button class="secondary" id="enable-all-filters">Enable all built-ins</button>
       </div>
+      <details id="strict-panel" class="filter-group">
+        <summary>Advanced lists <span id="strict-total" class="muted"></span><small>Opt-in</small></summary>
+        <div class="strict-body">
+          <p>These HaGeZi lists can break websites. Enable one at a time and turn it off if something stops working. Each list downloads only when selected and follows your update schedule.</p>
+          <p>They filter resources on pages. Direct visits remain possible. Selecting PRO++ or ULTIMATE replaces the other optional Multi list.</p>
+          <ul id="strict-items"></ul>
+          <div role="status" id="strict-status"></div>
+        </div>
+      </details>
       <ul id="builtin-filters"></ul>
     </section>
     <section class="card library" data-library="list">
@@ -335,6 +339,11 @@
   </div>
 
     <div id="scripts" hidden>
+      <section class="card" id="twitch-credit">
+        <div class="row"><h2>TwitchAdSolutions · VAFT</h2><span class="preset-tag">Installed</span></div>
+        <p>Veyl includes an adaptation of VAFT 68.23.1 by the TwitchAdSolutions contributors. No separate script or user script permission is needed. Running another copy can interrupt playback.</p>
+        <div class="row"><a href="https://github.com/Helli24/TwitchAdSolutions" target="_blank" rel="noopener noreferrer">GitHub repository</a><a href="#protection">Twitch settings</a></div>
+      </section>
       <div class="import-grid" data-library="script">
       <section class="card">
         <h2>User scripts</h2>
@@ -346,10 +355,10 @@
 
       </div>
       <section class="card library" data-library="script">
-      <div class="row"><h2>Installed scripts</h2><span id="script-total" class="muted"></span></div>
+      <div class="row"><h2>Your scripts</h2><span id="script-total" class="muted"></span></div>
       <p id="script-status" role="status"></p>
       <ul id="script-items"></ul>
-            <p id="script-help" hidden>To run scripts, open Chrome’s Extensions page, choose Veyl → Details and turn on <b>Allow User Scripts</b>. Reload the extension and reopen Settings.</p>
+            <p id="script-help" hidden>To run your own scripts, open Chrome’s Extensions page, choose Veyl → Details and turn on <b>Allow User Scripts</b>. Reload the extension and reopen Settings.</p>
     </section>
     </div>
   <div id="logger" hidden>

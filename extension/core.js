@@ -203,7 +203,7 @@ export const categories = {
   10:'popups',11:'custom',12:'trackers',14:'trackers',15:'trackers',16:'ads',17:'ads',20:'trackers',
   21:'extended',22:'extended',23:'ads',27:'trackers',28:'trackers',29:'ads',30:'ads',
   35:'ads',36:'ads',37:'trackers',38:'trackers',39:'trackers',40:'trackers',
-  41:'ads',42:'trackers',43:'trackers',44:'trackers',45:'extended',46:'trackers'
+  41:'ads',42:'trackers',43:'trackers',44:'trackers',45:'extended',46:'trackers',47:'extended'
 }
 for (const [id] of resourceBlocks) categories[id] = 'custom'
 audioRules.forEach((_,index)=>{ categories[400+index]='ads' })
@@ -446,7 +446,9 @@ export function compile(s, rawLists, imports=[], tempAllow=[]) {
       regexSubstitution:chrome.runtime.getURL('warning.html')+'#\\1'
     }}})
   }
-  const active = imports.filter(item=>item.enabled)
+  const active = imports.filter(item=>item.enabled && !item.strictId)
+  const strict = imports.filter(item=>item.enabled && item.strictId)
+  if (strict.length) block(47, [...new Set(strict.flatMap(item=>item.domains))])
   const allowedDomains = [...new Set([...(lists.allow || []), ...active.flatMap(i=>i.allow || [])])]
     .filter(d=>!s.blocked.some(b=>d===b || d.endsWith('.'+b)))
   if (allowedDomains.length) {

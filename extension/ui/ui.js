@@ -155,7 +155,7 @@ function renderFilterLists(filters, settings) {
       if (focused===title) box.focus({preventScroll:true})
     }
   }
-  if (!list.children.length) element('li',list,'No matching filter lists.','muted')
+  if (!list.children.length && $('strict-panel').hidden) element('li',list,'No matching filter lists.','muted')
   $('expand-groups').hidden=!!query
   updateExpandLabel()
 }
@@ -276,33 +276,15 @@ async function runSecurityCheck() {
     if (btn) btn.disabled = false
   }
 }
-function renderHealth(health, enabled) {
-  if (popup) return
-  const card = $('health-card')
-  const line = $('engine-health')
-  if (!card || !line) return
-  if (!health) {
-    card.hidden = true
-    return
-  }
-  card.hidden = false
-  card.classList.toggle('health-error', health.lastRefreshStatus === 'error')
-  card.classList.toggle('health-paused', !enabled)
-  const parts = []
-  if (health.customLists > 0) parts.push(health.customLists + ' custom ' + (health.customLists===1?'list':'lists'))
-  if (Number.isFinite(health.storageBytes)) {
-    parts.push(formatBytes(health.storageBytes) + ' storage')
-  }
-  if (health.lastRefreshStatus === 'error') parts.push('Refresh error')
-  else if (health.lastRefreshStatus === 'bundled') parts.push('Bundled lists')
-  else if (health.lastRefreshStatus === 'ok') parts.push('Up to date')
-  line.textContent = parts.join(' · ')
-  line.title = health.lastRefreshError || ''
-  if ($('kpi-grid')) {
+function renderHealth(health) {
+  const storage = $('storage-used')
+  storage.hidden = !Number.isFinite(health?.storageBytes)
+  storage.textContent = storage.hidden ? '' : formatBytes(health.storageBytes)+' storage'
+  if (health && $('kpi-grid')) {
     $('kpi-grid').hidden = false
     $('kpi-rules').textContent = Number.isFinite(health.dnrRules) ? format(health.dnrRules) : '–'
     $('kpi-domains').textContent = Number.isFinite(health.totalDomains) ? short.format(health.totalDomains) : '–'
-    $('kpi-lists').textContent = Number.isFinite(health.activeLists) ? health.activeLists + ' of ' + health.totalLists + ' lists active' : '–'
+    $('kpi-lists').textContent = Number.isFinite(health.activeLists) ? health.activeLists + ' of ' + health.totalLists + ' lists active' + (health.optionalLists ? ' + ' + health.optionalLists + ' optional' : '') : '–'
   }
 }
 const ruleModes = {allow:'Allow on site', block:'Block on site', inherit:'Inherit'}
@@ -564,7 +546,7 @@ async function refresh() {
       $('pick').title = next.picking ? 'Cancel picking (Esc)' : 'Hide an element on this site'
     } else {
       $('today').textContent = new Date().toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric'})
-      renderHealth(health, settings.enabled)
+      renderHealth(health)
       renderSecurityOverview(settings, filters)
       for (const key of Object.keys(choices)) $(key).value = settings[key] ?? defaults[key]
       $('theme').value = settings.theme
@@ -817,7 +799,10 @@ if (popup) {
     $('add-list').setAttribute('aria-expanded',String(!form.hidden))
     if (!form.hidden) $('sub-url').focus()
   }
-  $('filter-search').oninput=()=>state && renderFilterLists(state.filters,state.settings)
+  $('filter-search').oninput=()=>{
+    document.dispatchEvent(new Event('filterSearch'))
+    if (state) renderFilterLists(state.filters,state.settings)
+  }
   $('expand-groups').onclick=()=>{
     const expand=!!$('builtin-filters').querySelector('details:not([open])')
     for (const el of $('builtin-filters').querySelectorAll('details')) el.open=expand

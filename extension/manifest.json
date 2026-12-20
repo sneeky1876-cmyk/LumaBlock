@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Veyl",
-  "version": "0.25.0",
+  "version": "0.26.0",
   "minimum_chrome_version": "145",
   "description": "Block ads, trackers and intrusive pop-ups with local controls and private statistics.",
   "icons": {
