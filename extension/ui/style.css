@@ -456,7 +456,7 @@ nav a[aria-current=page] {background:var(--tint);color:var(--accent);font-weight
 #twitch-credit .row {flex-wrap:wrap}
 #twitch-credit .row:last-child {justify-content:flex-start;gap:20px}
 
-.overview-foot,.project-links {display:flex;align-items:center;gap:10px 16px;flex-wrap:wrap;font-size:12px}
-.overview-foot {justify-content:space-between}
+.project-links {display:flex;align-items:center;gap:10px 16px;flex-wrap:wrap;font-size:12px}
+.project-links {justify-content:center;margin-top:24px;padding-top:16px;border-top:1px solid var(--line)}
 .project-links a {color:var(--muted);text-decoration:none}
 .project-links a:is(:hover,:focus-visible) {color:var(--accent);text-decoration:underline;text-underline-offset:3px}

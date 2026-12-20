@@ -108,6 +108,12 @@ try {
   assert.deepEqual(await project.allTextContents(), ['Benchmarks', 'Datenschutz', 'Nutzungsbedingungen', 'GitHub'])
   const base = 'https://github.com/sneeky1876-cmyk/LumaBlock'
   assert.deepEqual(await project.evaluateAll(as=>as.map(a=>a.href)), ['/tree/main/benchmarks','/blob/main/PRIVACY.md','/blob/main/TERMS.md',''].map(path=>base+path))
+  for(const hash of ['overview','protection','security','filter-lists','picked','advanced','logger','preferences']){
+    await ui.evaluate(hash=>location.hash=hash,hash)
+    await ui.waitForSelector('main > footer.project-links')
+    assert.equal(await ui.locator('.project-links a:visible').count(),4)
+  }
+  await ui.waitForSelector('#language:visible')
   await ui.selectOption('#language', 'es')
   await ui.click('nav [href="#advanced"]')
   const advEs = await ui.innerText('#advanced-rows')
