@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "LumaBlock",
-  "version": "0.18.0",
+  "version": "0.19.0",
   "minimum_chrome_version": "145",
   "description": "Block ads, trackers and intrusive pop-ups with local controls and private statistics.",
   "icons": {
@@ -20,6 +20,7 @@
     "type": "module"
   },
   "permissions": [
+    "favicon",
     "userScripts",
     "scripting",
     "storage",

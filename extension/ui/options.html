@@ -346,14 +346,29 @@
     <div class="subnav" role="group" aria-label="Advanced tools">
       <button id="show-controls" aria-pressed="true">Settings</button>
       <button id="show-editor" aria-pressed="false">My filters</button>
+      <button id="show-firewall" aria-pressed="false">My rules</button>
     </div>
+    <section class="card" id="firewall" hidden>
+      <h2>Third-party requests</h2>
+      <p>Block a resource type on a site and its subdomains. Remove the line to return to normal filtering. Reload affected tabs after saving.</p>
+      <p><code id="resource-types"></code></p>
+      <textarea id="resource-text" aria-label="My rules" spellcheck="false" autocomplete="off" placeholder="example.org 3p-script block" disabled></textarea>
+      <div class="row editor-footer">
+        <span id="resource-count" class="muted" role="status"></span>
+        <div class="row"><button id="discard" class="secondary" disabled>Revert</button><button id="commit" class="primary" disabled>Apply changes</button></div>
+      </div>
+    </section>
     <div id="controls">
       <div class="toolbar">
-        <input type="search" id="advanced-search" aria-label="Search advanced settings" placeholder="Search settings or keys…">
+        <input type="search" id="advanced-search" aria-label="Search advanced settings" placeholder="Search keys or descriptions  ( / )">
         <select id="advanced-group" aria-label="Settings category"><option value="">All categories</option></select>
         <button id="changed-only" class="secondary" aria-pressed="false">Changed only</button>
       </div>
       <div class="row control-count"><span id="advanced-count" class="muted" role="status"></span><button id="restore-defaults">Restore defaults</button></div>
+      <div class="console-bar row">
+        <label><input id="descriptions" type="checkbox"> Descriptions</label>
+        <label>Pause <select id="duration" aria-label="Pause duration"><option value="5">5 min</option><option value="15">15 min</option><option value="30">30 min</option><option value="60">1 hour</option><option value="120">2 hours</option></select></label>
+      </div>
       <div id="advanced-rows"></div>
       <template id="extra-settings">
       <div class="row setting">

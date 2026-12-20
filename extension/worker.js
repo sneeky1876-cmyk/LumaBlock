@@ -10,6 +10,7 @@ const alarm = 'check-lists'
 const tempAlarm = 'temp-expire'
 const FLUSH_DELAY = 250
 const NON_DNR_KEYS = new Set([
+  'pauseMinutes',
   'twitchPreview','twitchBanner','cosmetic','interstitials','strictPopups',
   'unwrapLinks','autoRejectCookies','nativeAds','ytHideShorts','ytClean',
   'sponsorBlock','fingerprint','autoUpdate','theme'
@@ -595,7 +596,7 @@ async function buildHealth(settings, filters, listInfo, forceDnr = false) {
   }
 }
 
-async function handle({type, patch, tabId, host, minutes, selector, data}) {
+async function handle({type, patch, beforeRules, tabId, host, minutes, selector, data}) {
   if (type === 'imports') {
     if (patch) {
       let preparedPatch = patch
@@ -708,6 +709,8 @@ async function handle({type, patch, tabId, host, minutes, selector, data}) {
     await serialize(async () => {
       await ensureInitializedUnlocked()
       const {settings} = await local.get('settings')
+      if (beforeRules !== undefined && beforeRules !== (settings?.siteResources || []).join('\n'))
+        throw Error('Site rules changed elsewhere. Review the latest rules before saving.')
       const next = applyPatch(settings || defaults, patch)
       if (Object.keys(patch).some(k => !NON_DNR_KEYS.has(k) || k === 'httpsUpgrade' || k === 'blockAbTests' || k === 'webrtc' || k === 'privacySandbox'))
         await commit(next, await currentLists())

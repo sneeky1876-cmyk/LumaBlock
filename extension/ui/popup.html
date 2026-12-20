@@ -11,21 +11,13 @@
 <body class="popup">
 <header class="row">
   <div class="brand"><img src="logo.svg" width="26" alt="">LumaBlock</div>
+  <div class="global"><span id="status"></span><button class="switch" role="switch" aria-label="Global protection" title="Global protection" data-toggle="enabled" disabled></button></div>
   <button id="options" data-icon="settings" title="Open settings" aria-label="Open settings"></button>
 </header>
 <main>
-    <section class="hero">
-      <svg id="waves" viewBox="0 0 480 160" preserveAspectRatio="xMidYMid slice" aria-hidden="true"></svg>
-      <span class="status-mark" data-icon="shield"></span>
-      <div>
-        <div class="eyebrow">Global protection</div>
-        <div id="status">Connecting…</div>
-      </div>
-      <button class="switch" role="switch" aria-label="Global protection" data-toggle="enabled" disabled></button>
-    </section>
-    <section class="site card">
+    <section class="site">
       <div class="row">
-        <div class="tile" data-icon="globe"></div>
+        <div class="tile"><span id="initial"></span><img id="favicon" width="24" height="24" alt="" hidden></div>
         <div class="grow">
           <h2 id="host">Current site</h2>
           <span class="muted" id="site-status"></span>
@@ -33,19 +25,26 @@
         <button id="site" class="switch" role="switch" aria-label="Protection on this site" disabled></button>
       </div>
       <div class="site-actions">
-        <button id="temp-pause" class="secondary small-btn" disabled>Pause 15m</button>
+        <button id="temp-pause" data-icon="pause" class="secondary small-btn" disabled><span id="pause-label">Pause</span></button>
         <button id="pick" data-icon="pick" class="secondary small-btn" disabled>Pick element</button>
       </div>
     </section>
-    <section class="card" id="log-card" hidden>
-      <details id="log-box">
-        <summary id="log-summary">Blocked on this tab</summary>
-        <ul id="tab-log"></ul>
-      </details>
+    <div class="subnav" role="group" aria-label="Site tools">
+      <button aria-controls="activity" aria-pressed="true">Activity</button>
+      <button aria-controls="log-card" aria-pressed="false">Requests <span id="log-summary"></span></button>
+      <button aria-controls="resources" aria-pressed="false">Site rules</button>
+    </div>
+    <section id="log-card" hidden>
+      <p id="empty-log">No blocked requests logged in this tab.</p>
+      <ul id="tab-log"></ul>
     </section>
-    <section class="card activity">
+    <section id="resources" hidden>
+      <p>Block third-party resources here and on subdomains. Some features may stop working.</p>
+      <div id="resource-grid"></div>
+    </section>
+    <section id="activity" class="activity">
       <div class="plot">
-        <h2>Blocking activity</h2>
+
         <div class="summary"><strong id="sum">–</strong> <span class="muted" id="period">blocked in 7 days</span></div>
         <div id="chart" aria-label="Daily blocks"></div>
       </div>
