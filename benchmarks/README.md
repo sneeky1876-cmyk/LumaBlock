@@ -2,7 +2,7 @@
 
 Chromium Manifest V3 · 2026-12-20 · Default settings · 336 live visits · 140 measured local page loads
 
-**Scope.** This project-maintained test covers six products plus a control. Each profile gets 172 protection and 20 integrity checks. The index is specific to these fixtures. It cannot establish the fraction of ads blocked on the web or prove interruption-free streaming.
+[Ten-run audit of the original sheet](recheck/) · **Scope.** This project-maintained test covers six products plus a control. Each profile gets 172 protection and 20 integrity checks. The index is specific to these fixtures. It cannot establish the fraction of ads blocked on the web or prove interruption-free streaming.
 
 Windows 11 Pro 10.0.26300 x64   /   AMD Ryzen 7 9800X3D 8-Core Processor (16 threads)   /   31.1 GiB RAM · Chromium 161.0.8219.4    /    Node v24.18.0    /    2026-12-20 UTC
 

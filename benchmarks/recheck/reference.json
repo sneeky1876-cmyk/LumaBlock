@@ -1,0 +1,201 @@
+{
+  "originalRunnerSha256": "bbf869dd986326f8aa4342a745466bdbfc7b283206d2d4e5e76cbe60a0e9103c",
+  "savedLoads": 20,
+  "original": {
+    "baseline": {
+      "html": {},
+      "saved": {
+        "overallPct": 0,
+        "avgCpuMs": 0.3,
+        "medianLoadMs": 280.5,
+        "workerHeapMiB": 0,
+        "startupMs": 0,
+        "zipMiB": 0,
+        "unpackedMiB": 0,
+        "fileCount": 0
+      }
+    },
+    "vg-minimal": {
+      "html": {
+        "overall": 85.9,
+        "avgCpu": 0.27,
+        "load": 275.2,
+        "swRam": 1.06,
+        "startup": 274.0,
+        "zip": 5.33,
+        "unpacked": 6.11,
+        "files": 92.0
+      },
+      "saved": {
+        "overallPct": 85.9,
+        "avgCpuMs": 0.4,
+        "medianLoadMs": 274.3,
+        "workerHeapMiB": 1.06,
+        "startupMs": 293,
+        "zipMiB": 5.33,
+        "unpackedMiB": 6.13,
+        "fileCount": 92
+      }
+    },
+    "vg-standard": {
+      "html": {
+        "overall": 98.9,
+        "avgCpu": 0.72,
+        "load": 278.5,
+        "swRam": 1.06,
+        "startup": 309.0,
+        "zip": 5.33,
+        "unpacked": 6.11,
+        "files": 92.0
+      },
+      "saved": {
+        "overallPct": 98.9,
+        "avgCpuMs": 0.29,
+        "medianLoadMs": 277.3,
+        "workerHeapMiB": 1.08,
+        "startupMs": 270,
+        "zipMiB": 5.33,
+        "unpackedMiB": 6.13,
+        "fileCount": 92
+      }
+    },
+    "vg-strict": {
+      "html": {},
+      "saved": {
+        "overallPct": 98.9,
+        "avgCpuMs": 0.34,
+        "medianLoadMs": 274.1,
+        "workerHeapMiB": 1.08,
+        "startupMs": 294,
+        "zipMiB": 5.33,
+        "unpackedMiB": 6.13,
+        "fileCount": 92
+      }
+    },
+    "ubol": {
+      "html": {
+        "overall": 58.8,
+        "avgCpu": 0.26,
+        "load": 278.0,
+        "swRam": 0.98,
+        "startup": 733.0,
+        "zip": 8.98,
+        "unpacked": 32.45,
+        "files": 939.0
+      },
+      "saved": {
+        "overallPct": 58.8,
+        "avgCpuMs": 0.26,
+        "medianLoadMs": 275.5,
+        "workerHeapMiB": 0.98,
+        "startupMs": 726,
+        "zipMiB": 8.98,
+        "unpackedMiB": 32.45,
+        "fileCount": 939
+      }
+    },
+    "adguard": {
+      "html": {
+        "overall": 28.9,
+        "avgCpu": 0.6,
+        "load": 292.1,
+        "swRam": 147.51,
+        "startup": 1983.0,
+        "zip": 30.25,
+        "unpacked": 148.14,
+        "files": 270.0
+      },
+      "saved": {
+        "overallPct": 28.9,
+        "avgCpuMs": 0.59,
+        "medianLoadMs": 290.4,
+        "workerHeapMiB": 147.68,
+        "startupMs": 1936,
+        "zipMiB": 30.25,
+        "unpackedMiB": 148.14,
+        "fileCount": 270
+      }
+    },
+    "ghostery": {
+      "html": {
+        "overall": 62.7,
+        "avgCpu": 0.24,
+        "load": 290.4,
+        "swRam": 11.41,
+        "startup": 881.0,
+        "zip": 8.04,
+        "unpacked": 31.67,
+        "files": 1380.0
+      },
+      "saved": {
+        "overallPct": 62.7,
+        "avgCpuMs": 0.57,
+        "medianLoadMs": 286.6,
+        "workerHeapMiB": 11.64,
+        "startupMs": 1130,
+        "zipMiB": 8.04,
+        "unpackedMiB": 31.67,
+        "fileCount": 1380
+      }
+    },
+    "ddg": {
+      "html": {
+        "overall": 6.1,
+        "avgCpu": 0.6,
+        "load": 290.4,
+        "swRam": 5.95,
+        "startup": 465.0,
+        "zip": 6.02,
+        "unpacked": 19.36,
+        "files": 362.0
+      },
+      "saved": {
+        "overallPct": 6.1,
+        "avgCpuMs": 0.75,
+        "medianLoadMs": 290.1,
+        "workerHeapMiB": 5.94,
+        "startupMs": 463,
+        "zipMiB": 6.02,
+        "unpackedMiB": 19.36,
+        "fileCount": 362
+      }
+    }
+  },
+  "artifacts": {
+    "adguard-mv3": {
+      "files": 270,
+      "bytes": 155333099,
+      "archiveBytes": 31720194,
+      "sha256": "51ae829f5a53c02d3ee88651d949d9005620894071390d64e2700eeca8381fa1",
+      "version": "5.6.3.12"
+    },
+    "ghostery": {
+      "files": 1380,
+      "bytes": 33213631,
+      "archiveBytes": 8434050,
+      "sha256": "ddd2e91bdae2223b81a28e5b6fe4fb133ac5ff5d8dbd7984e6f2c794d9ce13a4",
+      "version": "10.6.18"
+    },
+    "ddg-privacy": {
+      "files": 362,
+      "bytes": 20295989,
+      "archiveBytes": 6308756,
+      "sha256": "cac225ce6d1f89f7e43aa49fd7d46d192b1c6d77dfa4d4baa5c3702e3a8665f6",
+      "version": "2026.12.4"
+    },
+    "ubol-mv3": {
+      "files": 939,
+      "bytes": 34027286,
+      "archiveBytes": 9421172,
+      "sha256": "2d2e82a714af645f79a7701dc145f4a0bbf75f966df007bc3830b123f62b14c7",
+      "version": "2026.1218.1630"
+    },
+    "velt": {
+      "files": 92,
+      "bytes": 6427367,
+      "archiveBytes": 5586242,
+      "sha256": "a71c976b14ecfe9e23663e499b762197f8abf2523913cacdf073ab84f9f16165",
+      "version": "0.31.4"
+    }
+  }
+}

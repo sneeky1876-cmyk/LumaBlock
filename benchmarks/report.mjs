@@ -100,7 +100,7 @@ function table(header,rows){
 const misses=keys.slice(0,-1).map((k,i)=>[captions[i],groups[k].filter((_,j)=>primed.runs.filter(r=>r.id==='velt').every(r=>!r.result[k][j])).map(n=>'\x60'+n+'\x60').join(', ')||'—'])
 const docs=['# VeltGuard performance and protection benchmarks',
  'Chromium Manifest V3 · '+local.time.slice(0,10)+' · Default settings · '+live.length+' live visits · '+local.runs.length*10+' measured local page loads',
- '**Scope.** This project-maintained test covers six products plus a control. Each profile gets 172 protection and 20 integrity checks. The index is specific to these fixtures. It cannot establish the fraction of ads blocked on the web or prove interruption-free streaming.',
+ '[Ten-run audit of the original sheet](recheck/) · **Scope.** This project-maintained test covers six products plus a control. Each profile gets 172 protection and 20 integrity checks. The index is specific to these fixtures. It cannot establish the fraction of ads blocked on the web or prove interruption-free streaming.',
  environment+' · '+sub,
  '[Download the interactive HTML report](https://github.com/sneeky1876-cmyk/LumaBlock/releases/download/v0.31.5/VeltGuard-benchmarks.html) · [Method and reproduction](METHOD.md) · [Probe definitions](cases.mjs) · [Every result](checks.csv) · [Live data A](live.json) · [Live data B](extra.json)',
  '## Protection after online initialization',
