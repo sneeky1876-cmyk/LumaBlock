@@ -7,17 +7,125 @@ const RESOURCE_TYPES = {
   subdocument:'sub_frame', frame:'sub_frame',
   media:'media', font:'font', ping:'ping', object:'object', websocket:'websocket', other:'other'
 }
-const PATH_RULE = /^(\|\|[a-z0-9.-]{3,253}\/[^\s${}<>]{1,200})(?:\$([a-z0-9,-]+))?$/i
+const PATH_RULE = /^(@@)?(\|\|[a-z0-9.-]{3,253}\/[^\s${}<>]{1,200})(?:\$([a-z0-9,|.=~-]+))?$/i
+const DOMAIN_SCOPED = /^(@@)?\|\|([a-z0-9.-]{3,253})\^\$([a-z0-9,|.=~-]+)$/i
 const PROCEDURAL_PSEUDO = /:(?:has-text|matches-css|matches-path|min-text-length|upward|xpath|remove|remove-attr|remove-class|style|watch-attr|others|shadow)\b/i
+const SCRIPTLET_VALUES = new Set(['true','false','null','undefined','0','1',"''",'""','noopFunc','trueFunc','falseFunc'])
+const MAX_PROCEDURAL = 200
+const MAX_SCRIPTLETS = 100
 
 export function validSelector(selector) {
   if (typeof selector !== 'string') return false
   const trimmed = selector.trim()
   if (!trimmed || trimmed.length > 240) return false
-  if (/[{}\n\r<>@]|url\(/i.test(trimmed)) return false
+  if (/[{}\n\r<@]|url\(/i.test(trimmed)) return false
   if (/^(?:\+js\(|\^)|##|#@#|#\?#|#\$#|#%#/.test(trimmed)) return false
   if (PROCEDURAL_PSEUDO.test(trimmed)) return false
   return true
+}
+
+function parseProcedural(rawSelector) {
+  if (!rawSelector || rawSelector.length > 280 || /[{}\n\r<@]|url\(/i.test(rawSelector)) return null
+  let rest = rawSelector.trim()
+  const ops = []
+  let base = ''
+  const firstIdx = rest.search(/:(?:has-text|upward|style|remove|matches-path|min-text-length)\(/)
+  if (firstIdx <= 0) return null
+  base = rest.slice(0, firstIdx).trim()
+  if (!validSelector(base)) return null
+  rest = rest.slice(firstIdx)
+  while (rest.length) {
+    const m = /^:(has-text|upward|style|remove|matches-path|min-text-length)\(/.exec(rest)
+    if (!m) return null
+    const op = m[1]
+    let i = m[0].length, depth = 1
+    while (i < rest.length && depth > 0) {
+      if (rest[i] === '\\' && i + 1 < rest.length) { i += 2; continue }
+      if (rest[i] === '(') depth++
+      else if (rest[i] === ')') depth--
+      i++
+    }
+    if (depth !== 0) return null
+    const arg = rest.slice(m[0].length, i - 1).trim()
+    if ((op === 'has-text' || op === 'matches-path') && !arg) return null
+    if (op === 'min-text-length' && !/^\d{1,6}$/.test(arg)) return null
+    if (op === 'remove' && arg) return null
+    if (op === 'upward' && (!arg || (!/^[1-9]\d?$/.test(arg) && !validSelector(arg)))) return null
+    if (op === 'style' && (!arg || /url\(|expression\(|[{}<>@]/i.test(arg))) return null
+    ops.push({op, arg})
+    rest = rest.slice(i).trim()
+    if ((op === 'style' || op === 'remove') && rest) return null
+  }
+  return ops.length ? {base, ops} : null
+}
+
+function safePropPath(prop) {
+  return /^[a-zA-Z_$][\w$.]{0,80}$/.test(prop) &&
+    !prop.includes('__proto__') && !prop.includes('prototype') && !prop.includes('constructor')
+}
+
+function parseScriptlet(expr) {
+  const m = /^\+js\(\s*([a-zA-Z0-9.-]+)\s*(?:,\s*(.*))?\)$/.exec(expr)
+  if (!m) return null
+  const fn = m[1].toLowerCase()
+  const rawArgs = (m[2] || '').split(/(?<!\\),/).map(s => s.trim().replace(/\\,/g, ','))
+  if (fn === 'set' || fn === 'set-constant' || fn === 'set-constant.js') {
+    const [prop, value] = rawArgs
+    if (rawArgs.length !== 2 || !prop || !value || !SCRIPTLET_VALUES.has(value) || !safePropPath(prop)) return null
+    return {kind:'set', prop, value}
+  }
+  if (fn === 'abort-on-property-read' || fn === 'aopr') {
+    const [prop] = rawArgs
+    if (rawArgs.length !== 1 || !prop || !safePropPath(prop)) return null
+    return {kind:'aopr', prop}
+  }
+  if (fn === 'abort-on-property-write' || fn === 'aopw') {
+    const [prop] = rawArgs
+    if (rawArgs.length !== 1 || !prop || !safePropPath(prop)) return null
+    return {kind:'aopw', prop}
+  }
+  if (fn === 'no-settimeout-if' || fn === 'nostif' || fn === 'no-setinterval-if' || fn === 'nosiif' || fn === 'prevent-settimeout' || fn === 'prevent-setinterval') {
+    const needle = (rawArgs[0] || '').replace(/^['"]|['"]$/g, '')
+    const delay = rawArgs[1] && /^\d{1,6}$/.test(rawArgs[1]) ? Number(rawArgs[1]) : -1
+    if (!needle || needle.length > 80 || rawArgs.length > 2 || (rawArgs[1] && delay < 0)) return null
+    return {kind: (fn === 'no-setinterval-if' || fn === 'nosiif' || fn === 'prevent-setinterval') ? 'nosiif' : 'nostif', needle, delay}
+  }
+  if (fn === 'aeld' || fn === 'prevent-addeventlistener' || fn === 'addeventlistener-defuser') {
+    const [event, needle] = rawArgs
+    if (rawArgs.length !== 2 || !/^[a-zA-Z][\w:-]{0,40}$/.test(event) || !needle || needle.length > 80 || needle.startsWith('/')) return null
+    return {kind:'aeld', event, needle}
+  }
+  if (fn === 'remove-attr' || fn === 'ra' || fn === 'remove-class' || fn === 'rc') {
+    const token = (rawArgs[0] || '').replace(/^['"]|['"]$/g, '')
+    const selector = (rawArgs[1] || '').replace(/^['"]|['"]$/g, '')
+    if (!token || !/^[a-zA-Z0-9_|-]{1,64}$/.test(token)) return null
+    const flags = rawArgs[2] || ''
+    if (rawArgs.length > 3 || (flags && flags !== 'stay') || (selector && !validSelector(selector))) return null
+    return {kind: (fn === 'remove-class' || fn === 'rc') ? 'rc' : 'ra', token, selector, ...(flags ? {stay:true} : {})}
+  }
+  return null
+}
+
+function parseNetworkOpts(optsRaw) {
+  const opts = optsRaw ? optsRaw.toLowerCase().split(',') : []
+  let thirdParty = false, supported = true
+  const resourceTypes = [], topDomains = [], excludedTopDomains = []
+  for (const opt of opts) {
+    if (!opt) { supported = false; break }
+    if (opt === 'third-party' || opt === '3p') thirdParty = true
+    else if (Object.hasOwn(RESOURCE_TYPES, opt)) resourceTypes.push(RESOURCE_TYPES[opt])
+    else if (opt.startsWith('domain=')) {
+      for (const d of opt.slice(7).split('|')) {
+        if (!d) { supported = false; break }
+        try {
+          if (d.startsWith('~')) excludedTopDomains.push(normalize(d.slice(1)))
+          else topDomains.push(normalize(d))
+        } catch { supported = false; break }
+      }
+      if (!supported) break
+    } else { supported = false; break }
+  }
+  return supported ? {thirdParty, resourceTypes:[...new Set(resourceTypes)], topDomains:[...new Set(topDomains)], excludedTopDomains:[...new Set(excludedTopDomains)]} : null
 }
 
 export function parseList(text) {
@@ -26,28 +134,50 @@ export function parseList(text) {
   const lines = []
   const pathCandidates = []
   const cosmetics = {}
-  let cosmeticCount = 0
+  const procedural = {}
+  const scriptlets = {}
+  let cosmeticCount = 0, proceduralCount = 0, scriptletCount = 0
   let totalNonComment = 0
   for (const raw of cleaned.split(/\r?\n|\r/)) {
     const line = raw.trim()
-    if (!line || /^[!#]/.test(line) || /^\[Adblock[^\]]*\]$/i.test(line)) continue
+    if (!line || /^!/.test(line) || (/^#/.test(line) && !/^#(?:@|\?)?#/.test(line)) || /^\[Adblock[^\]]*\]$/i.test(line)) continue
     totalNonComment++
-    // Per-site cosmetic rule: example.com##.selector (single or comma-separated hosts)
-    const cosmeticIdx = line.indexOf('##')
-    if (cosmeticIdx > 0 && !line.includes('#@#') && !line.includes('#?#') && !line.includes('#$#') && !line.includes('#%#')) {
-      const hostPart = line.slice(0, cosmeticIdx)
-      const selector = line.slice(cosmeticIdx + 2).trim()
-      if (validSelector(selector) && cosmeticCount < 500) {
-        const hosts = hostPart.split(',').map(h => h.trim()).filter(Boolean)
-        for (const h of hosts) {
-          if (cosmeticCount >= 500) break
-          if (h.startsWith('~')) continue
-          try {
-            const norm = normalize(h)
-            const list = cosmetics[norm] ??= []
-            if (!list.includes(selector)) { list.push(selector); cosmeticCount++ }
-          } catch {}
+    const cosmeticMatch = /^(.*?)((?:#@#|#\?#|##))(.*)$/.exec(line)
+    if (cosmeticMatch) {
+      const [, hostPart, marker, rawSelector] = cosmeticMatch
+      const selector = rawSelector.trim()
+      const targets = [], excludedHosts = []
+      try {
+        if (hostPart) {
+          for (const rawHost of hostPart.split(',')) {
+            const h = rawHost.trim()
+            if (h.startsWith('~')) excludedHosts.push(normalize(h.slice(1)))
+            else targets.push(normalize(h))
+          }
         }
+      } catch { continue }
+      const hosts = targets.length ? targets : ['*']
+      const except = marker === '#@#'
+      const store = (map, entry, count, limit) => {
+        for (const h of hosts) {
+          if (count >= limit) break
+          const list = map[(except ? '!' : '') + h] ??= []
+          const scoped = excludedHosts.length
+            ? {...(typeof entry === 'string' ? {selector:entry} : entry), excludedHosts}
+            : entry
+          const signature = JSON.stringify(scoped)
+          if (!list.some(s => JSON.stringify(s) === signature)) { list.push(scoped); count++ }
+        }
+        return count
+      }
+      if (selector.startsWith('+js(')) {
+        const sc = parseScriptlet(selector)
+        if (sc && targets.length) scriptletCount = store(scriptlets, sc, scriptletCount, MAX_SCRIPTLETS)
+      } else if (validSelector(selector)) {
+        cosmeticCount = store(cosmetics, selector, cosmeticCount, 500)
+      } else {
+        const proc = parseProcedural(selector)
+        if (proc && targets.length) proceduralCount = store(procedural, proc, proceduralCount, MAX_PROCEDURAL)
       }
       continue
     }
@@ -56,29 +186,38 @@ export function parseList(text) {
       lines.push('||' + host[1] + '^')
       continue
     }
-    if (/^\|\|[a-z0-9.-]{3,253}\^\$3p$/i.test(line)) {
-      lines.push(line.slice(0, -3) + '$third-party')
+    if (/^\|\|[a-z0-9.-]{3,253}\^\$(?:3p|third-party)$/i.test(line)) {
+      lines.push(line.replace(/\$3p$/i, '$third-party'))
       continue
+    }
+    const scopedDom = DOMAIN_SCOPED.exec(line)
+    if (scopedDom && pathCandidates.length < MAX_CUSTOM_PATHS) {
+      const parsedOpts = parseNetworkOpts(scopedDom[3])
+      if (parsedOpts) {
+        try {
+          const dom = normalize(scopedDom[2])
+          const entry = {urlFilter: '||' + dom + '^', allow: Boolean(scopedDom[1])}
+          if (parsedOpts.thirdParty) entry.thirdParty = true
+          if (parsedOpts.resourceTypes.length) entry.resourceTypes = parsedOpts.resourceTypes
+          if (parsedOpts.topDomains.length) entry.topDomains = parsedOpts.topDomains
+          if (parsedOpts.excludedTopDomains.length) entry.excludedTopDomains = parsedOpts.excludedTopDomains
+          pathCandidates.push(entry)
+          continue
+        } catch {}
+      }
     }
     const pathMatch = PATH_RULE.exec(line)
     if (pathMatch && pathCandidates.length < MAX_CUSTOM_PATHS) {
-      const urlFilter = pathMatch[1]
+      const urlFilter = pathMatch[2]
       const hostInPath = urlFilter.slice(2, urlFilter.indexOf('/'))
-      // Chrome DNR requires ASCII-only urlFilter and a domain containing at least one dot.
       if (!/[^\x21-\x7e]/.test(urlFilter) && hostInPath.includes('.')) {
-        const opts = pathMatch[2] ? pathMatch[2].toLowerCase().split(',') : []
-        let thirdParty = false, supported = true
-        const resourceTypes = []
-        for (const opt of opts) {
-          if (!opt) { supported = false; break }
-          if (opt === 'third-party' || opt === '3p') thirdParty = true
-          else if (RESOURCE_TYPES[opt]) resourceTypes.push(RESOURCE_TYPES[opt])
-          else { supported = false; break }
-        }
-        if (supported) {
-          const entry = {urlFilter}
-          if (thirdParty) entry.thirdParty = true
-          if (resourceTypes.length) entry.resourceTypes = [...new Set(resourceTypes)]
+        const parsedOpts = parseNetworkOpts(pathMatch[3])
+        if (parsedOpts) {
+          const entry = {urlFilter, ...(pathMatch[1] ? {allow:true} : {})}
+          if (parsedOpts.thirdParty) entry.thirdParty = true
+          if (parsedOpts.resourceTypes.length) entry.resourceTypes = parsedOpts.resourceTypes
+          if (parsedOpts.topDomains.length) entry.topDomains = parsedOpts.topDomains
+          if (parsedOpts.excludedTopDomains.length) entry.excludedTopDomains = parsedOpts.excludedTopDomains
           pathCandidates.push(entry)
           continue
         }
@@ -93,13 +232,14 @@ export function parseList(text) {
   const paths = []
   const seenPaths = new Set()
   for (const p of pathCandidates) {
-    const key = p.urlFilter + '|' + (p.thirdParty ? '1' : '0') + '|' + (p.resourceTypes?.join(',') || '')
+    const key = (p.allow ? '@' : '') + p.urlFilter + '|' + (p.thirdParty ? '1' : '0') + '|' +
+      (p.resourceTypes?.join(',') || '') + '|' + (p.topDomains?.join(',') || '') + '|' + (p.excludedTopDomains?.join(',') || '')
     if (!seenPaths.has(key)) { seenPaths.add(key); paths.push(p) }
   }
-  const count = domains.size + third.size + allow.size + paths.length + cosmeticCount
+  const count = domains.size + third.size + allow.size + paths.length + cosmeticCount + proceduralCount + scriptletCount
   if (!count) throw Error('No supported domains found. Check the list format.')
   return {
-    domains: [...domains], third: [...third], allow: [...allow], paths, cosmetics,
+    domains: [...domains], third: [...third], allow: [...allow], paths, cosmetics, procedural, scriptlets,
     count, skipped: Math.max(0, totalNonComment - count)
   }
 }

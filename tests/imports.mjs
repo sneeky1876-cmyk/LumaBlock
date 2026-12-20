@@ -30,9 +30,9 @@ try {
     url:'https://test-filter.example/ad.js',type:'script',initiator:'https://site.test'
  })).matchedRules.some(r=>r.ruleId===3))
  await page.bringToFront()
- await upload('list','bad.txt','example.com#@#.ad')
+ await upload('list','bad.txt','example.com#@#.ad:xpath(not-supported)')
  await page.locator('#import-status.failed').waitFor()
- await upload('list','local.txt','test-filter.example\n0.0.0.0 other.example\n||third.example^$third-party\n@@||allowed.example^\n||path.example/ad.js$script\nsite.test##.promo-box\nexample.com#@#.skip')
+ await upload('list','local.txt','test-filter.example\n0.0.0.0 other.example\n||third.example^$third-party\n@@||allowed.example^\n||path.example/ad.js$script\nsite.test##.promo-box\nexample.com#@#.skip:xpath(not-supported)')
  await items.first().waitFor()
  assert.match(await items.first().innerText(),/6 rules · 1 skipped/)
  assert.equal(await matched(),false)
@@ -91,5 +91,41 @@ try {
  await items.first().waitFor({state:'detached'})
  assert.equal(await matched(),false)
  await visit('site.test',false)
+ await upload('list','cosmetics.txt',[
+   '##.generic-ad', 'site.test#@#.generic-ad',
+   'site.test##.card:has-text(Sponsored)', 'site.test##.style-target:style(color: rgb(255, 0, 0) !important)',
+   'site.test##.remove-target:remove()', 'site.test##+js(ra, data-test-attr, .remove-attr, stay)',
+   'site.test##+js(set, importFlag, true)', 'site.test##+js(aeld, test-event, blockedHandler)'
+ ].join('\n'))
+ await items.first().waitFor()
+ await switchFor(0).click()
+ await page.waitForSelector('#import-items [aria-checked=true]')
+ await ctx.route('https://site.test/procedural',route=>route.fulfill({contentType:'text/html',body:
+   '<body><div class="generic-ad">Generic</div><div class="card">Sponsored</div><div class="style-target" style="color:blue">Style</div><div class="remove-target">Removed</div><div class="remove-attr" data-test-attr="yes">Attribute</div><script>window.importFlag=false</script></body>'}))
+ await target.goto('https://site.test/procedural')
+ await target.waitForFunction(()=>window.importFlag===true && getComputedStyle(document.querySelector('.card')).display==='none' && !document.querySelector('.remove-target'))
+ assert.notEqual(await target.locator('.generic-ad').evaluate(el=>getComputedStyle(el).display),'none')
+ assert.equal(await target.locator('.style-target').evaluate(el=>getComputedStyle(el).color),'rgb(255, 0, 0)')
+ await target.waitForFunction(()=>!document.querySelector('.remove-attr').hasAttribute('data-test-attr'))
+ assert.equal(await target.evaluate(()=>{
+   let triggered=false
+   window.addEventListener('test-event',function blockedHandler(){triggered=true})
+   window.dispatchEvent(new Event('test-event'))
+   return triggered
+ }),false)
+ await target.locator('.card').evaluate(el=>el.textContent='Article')
+ await target.waitForFunction(()=>getComputedStyle(document.querySelector('.card')).display!=='none')
+ await target.locator('.card').evaluate(el=>el.textContent='Sponsored')
+ await target.waitForFunction(()=>getComputedStyle(document.querySelector('.card')).display==='none')
+ await set({enabled:false})
+ await target.waitForFunction(()=>window.importFlag===false && getComputedStyle(document.querySelector('.card')).display!=='none' && !!document.querySelector('.remove-target'))
+ assert.equal(await target.locator('.style-target').evaluate(el=>getComputedStyle(el).color),'rgb(0, 0, 255)')
+ assert.equal(await target.locator('.remove-attr').getAttribute('data-test-attr'),'yes')
+ assert.equal(await target.evaluate(()=>{
+   let triggered=false
+   window.addEventListener('test-event',function blockedHandler(){triggered=true},{once:true})
+   window.dispatchEvent(new Event('test-event'))
+   return triggered
+ }),true)
  console.log('PASS imports')
 } finally {await ctx.close()}

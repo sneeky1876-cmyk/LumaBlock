@@ -34,3 +34,11 @@ The filter snapshot also includes normalized domain subsets from these projects.
 - [Fanboy’s Annoyance List](https://easylist.to/easylist/fanboy-annoyance.txt) from the EasyList project.
 - [Peter Lowe’s Ad and tracking server list](https://pgl.yoyo.org/adservers/).
 - [uBlock Origin contributors](https://github.com/uBlockOrigin/uAssets) Privacy and Badware risks filters.
+
+## Additional sources in 0.23 and 0.24
+
+- [EasyList Germany](https://easylist.to/easylistgermany/easylistgermany.txt) from the EasyList project.
+- [AdGuard Other Annoyances](https://filters.adtidy.org/extension/chromium/filters/21.txt) from AdGuard Software Ltd.
+- [Unbreak](https://github.com/uBlockOrigin/uAssets/blob/master/filters/unbreak.txt) from uBlock Origin contributors.
+
+The transformed data includes selected network paths, exceptions and cosmetic selectors. The build separates the source index into data/sources.json. See extension/filters.js and scripts/build.mjs for the transformations.

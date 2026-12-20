@@ -76,7 +76,7 @@ try {
   console.log('PASS network, cosmetics, popup, exact category counts')
   await ui.click('[href="#protection"]')
   await ui.click('summary')
-  assert.equal(await ui.locator('#sources .row').count(),21)
+  assert.equal(await ui.locator('#sources .row').count(),24)
   const match = (url,initiator='https://site.test')=>worker.evaluate(async([url,initiator])=>{
     const result = await chrome.declarativeNetRequest.testMatchOutcome({
       url,initiator,type:'xmlhttprequest'
@@ -118,7 +118,7 @@ try {
   assert.ok(!(await match(extra)).includes(7))
   await set({disabledFilters:[]})
   assert.ok((await match(extra)).includes(7))
-  console.log('PASS 21 subscriptions, scoped pixel filters and extended toggle')
+  console.log('PASS 24 subscriptions, scoped pixel filters and extended toggle')
   await ui.click('[href="#rules"]')
   const add = async (key,value)=>{
     const input=ui.locator('form[data-list='+key+'] input')

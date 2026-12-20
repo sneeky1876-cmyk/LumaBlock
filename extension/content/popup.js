@@ -216,8 +216,13 @@
       if (!detail || stealthApplied) return;
       stealthApplied = true;
       try {
-        if (!('canRunAds' in window)) Object.defineProperty(window, 'canRunAds', {value: true, writable: true, configurable: true});
-        if (!('isAdBlockActive' in window)) Object.defineProperty(window, 'isAdBlockActive', {value: false, writable: true, configurable: true});
+        const flags = [
+          ['canRunAds', true], ['isAdBlockActive', false], ['isAdBlockEnabled', false],
+          ['adBlockDetected', false], ['adsBlocked', false], ['google_ad_status', 1]
+        ];
+        for (const [k, v] of flags) {
+          if (!(k in window)) Object.defineProperty(window, k, {value: v, writable: true, configurable: true});
+        }
         const stub = {
           check() { return false; },
           clearEvent() {},
@@ -230,27 +235,160 @@
         for (const name of ['blockAdBlock', 'fuckAdBlock', 'sniffAdBlock']) {
           if (!(name in window)) Object.defineProperty(window, name, {value: stub, configurable: true});
         }
-      } catch {}
-    });
-    let gpcApplied = false;
-    listen(channel + ':gpc', ({detail}) => {
-      if (!detail || gpcApplied) return;
-      gpcApplied = true;
-      try {
-        if (!navigator.globalPrivacyControl) {
-          try {
-            Object.defineProperty(Navigator.prototype, 'globalPrivacyControl', {
-              get() { return true; },
-              configurable: true
-            });
-          } catch {
-            Object.defineProperty(navigator, 'globalPrivacyControl', {
-              get() { return true; },
-              configurable: true
-            });
-          }
+        if (!('admiral' in window)) {
+          const adm = function() {};
+          adm.q = [];
+          Object.defineProperty(window, 'admiral', {value: adm, writable: true, configurable: true});
+        }
+        if (!('adblockDetector' in window)) {
+          Object.defineProperty(window, 'adblockDetector', {value: {init() {}}, writable: true, configurable: true});
         }
       } catch {}
+    });
+    const scriptletValues = {
+      true: true, false: false, null: null, undefined: undefined, 0: 0, 1: 1,
+      "''": '', '""': '', noopFunc: () => {}, trueFunc: () => true, falseFunc: () => false
+    };
+    const nostifRules = [];
+    const nosiifRules = [];
+    const listenerRules = [];
+    const undoScriptlets = [];
+    let timerHooksInstalled = false;
+    let listenerHookInstalled = false;
+    function installTimerHooks() {
+      if (timerHooksInstalled) return;
+      timerHooksInstalled = true;
+      const origSetTimeout = window.setTimeout;
+      const origSetInterval = window.setInterval;
+      const matchTimer = (rules, fn, delay) => {
+        if (!rules.length) return false;
+        const src = String(fn || '');
+        const ms = Number(delay) || 0;
+        return rules.some(r => src.includes(r.needle) && (r.delay < 0 || ms === r.delay));
+      };
+      function timeout(fn, delay) {
+        if (matchTimer(nostifRules, fn, delay)) return 0;
+        return call(origSetTimeout, this, arguments);
+      }
+      function interval(fn, delay) {
+        if (matchTimer(nosiifRules, fn, delay)) return 0;
+        return call(origSetInterval, this, arguments);
+      }
+      window.setTimeout = timeout;
+      window.setInterval = interval;
+      undoScriptlets.push(() => {
+        if (window.setTimeout === timeout) window.setTimeout = origSetTimeout;
+        if (window.setInterval === interval) window.setInterval = origSetInterval;
+        timerHooksInstalled = false;
+      });
+    }
+    function installListenerHook() {
+      if (listenerHookInstalled) return;
+      listenerHookInstalled = true;
+      const proto = EventTarget.prototype;
+      const originalAdd = proto.addEventListener;
+      function add(type, listener) {
+        if (listenerRules.some(rule => type === rule.event && String(listener).includes(rule.needle))) return;
+        return call(originalAdd, this, arguments);
+      }
+      proto.addEventListener = add;
+      undoScriptlets.push(() => {
+        if (proto.addEventListener === add) proto.addEventListener = originalAdd;
+        listenerHookInstalled = false;
+      });
+    }
+    const ABORT_MAGIC = 'LumaBlockAbort_' + Math.random().toString(36).slice(2, 10);
+    window.addEventListener('error', e => {
+      if (typeof e.message === 'string' && e.message.includes(ABORT_MAGIC)) e.preventDefault();
+    }, true);
+    function resolvePropTarget(prop) {
+      const parts = prop.split('.');
+      if (parts.some(p => !p || p === '__proto__' || p === 'prototype' || p === 'constructor')) return null;
+      let obj = window;
+      for (let i = 0; i < parts.length - 1; i++) {
+        if (!obj || typeof obj !== 'object') return null;
+        if (!(parts[i] in obj)) {
+          const parent = obj, key = parts[i], created = {};
+          parent[key] = created;
+          undoScriptlets.push(() => {
+            if (parent[key] === created && Reflect.ownKeys(created).length === 0) delete parent[key];
+          });
+        }
+        obj = obj[parts[i]];
+      }
+      return obj && typeof obj === 'object' ? {obj, key: parts[parts.length - 1]} : null;
+    }
+    function applyProperty(t, item) {
+      const original = Object.getOwnPropertyDescriptor(t.obj, t.key);
+      let current = t.obj[t.key];
+      let written = false;
+      const remember = value => { current = value; written = true; };
+      const trap = () => { throw new ReferenceError(ABORT_MAGIC); };
+      const descriptor = item.kind === 'set' ? {
+        get:() => scriptletValues[item.value], set:remember, configurable:true, enumerable:original?.enumerable ?? true
+      } : {
+        get:item.kind === 'aopr' ? trap : () => current,
+        set:item.kind === 'aopw' ? trap : remember, configurable:true, enumerable:original?.enumerable ?? true
+      };
+      Object.defineProperty(t.obj, t.key, descriptor);
+      undoScriptlets.push(() => {
+        const actual = Object.getOwnPropertyDescriptor(t.obj, t.key);
+        if (!actual || actual.get !== descriptor.get || actual.set !== descriptor.set || actual.value !== descriptor.value) return;
+        if (original) {
+          if (written && Object.hasOwn(original, 'value') && original.writable) original.value = current;
+          Object.defineProperty(t.obj, t.key, original);
+        } else if (written) {
+          Object.defineProperty(t.obj, t.key, {value:current, configurable:true, writable:true, enumerable:true});
+        } else delete t.obj[t.key];
+      });
+    }
+    listen(channel + ':scriptlets', ({detail}) => {
+      if (!Array.isArray(detail)) return;
+      for (const undo of undoScriptlets.reverse()) { try { undo(); } catch {} }
+      undoScriptlets.length = nostifRules.length = nosiifRules.length = listenerRules.length = 0;
+      for (const item of detail) {
+        if (!item || typeof item !== 'object') continue;
+        const kind = item.kind || 'set';
+        try {
+          if (kind === 'set' || kind === 'aopr' || kind === 'aopw') {
+            if (typeof item.prop !== 'string' || (kind === 'set' && !Object.hasOwn(scriptletValues, item.value))) continue;
+            const target = resolvePropTarget(item.prop);
+            if (target) applyProperty(target, {...item, kind});
+          } else if (kind === 'nostif' && typeof item.needle === 'string') {
+            nostifRules.push({needle: item.needle, delay: typeof item.delay === 'number' ? item.delay : -1});
+            installTimerHooks();
+          } else if (kind === 'nosiif' && typeof item.needle === 'string') {
+            nosiifRules.push({needle: item.needle, delay: typeof item.delay === 'number' ? item.delay : -1});
+            installTimerHooks();
+          } else if (kind === 'aeld' && typeof item.event === 'string' && typeof item.needle === 'string') {
+            listenerRules.push({event:item.event, needle:item.needle});
+            installListenerHook();
+          }
+        } catch {}
+      }
+    });
+    let undoGpc;
+    listen(channel + ':gpc', ({detail}) => {
+      if (!detail) {
+        undoGpc?.();
+        undoGpc = undefined;
+        return;
+      }
+      if (undoGpc || navigator.globalPrivacyControl) return;
+      for (const target of [Navigator.prototype, navigator]) {
+        try {
+          const key = 'globalPrivacyControl';
+          const previous = Object.getOwnPropertyDescriptor(target, key);
+          const get = () => true;
+          Object.defineProperty(target, key, {get, configurable:true});
+          undoGpc = () => {
+            if (Object.getOwnPropertyDescriptor(target, key)?.get !== get) return;
+            if (previous) Object.defineProperty(target, key, previous);
+            else delete target[key];
+          };
+          break;
+        } catch {}
+      }
     });
     emit(new Notice(channel + ':connected'));
   }

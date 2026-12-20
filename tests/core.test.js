@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {allRuleIds,applyPatch,categories,compile,defaults,emptyStats,merge,dateKey,normalize,exception,presets} from '../extension/core.js'
+import {parseList} from '../extension/imports.js'
 
 test('normalize IDNs and deduplicate, disallow paths and wildcard syntax',()=>{
   const settings = applyPatch(defaults,{allowlist:['  EXAMPLE.org.','example.org','bücher.de']})
@@ -106,7 +107,7 @@ test('v0.13 defaults, presets, privacy headers, social/reddit/spotify rules',()=
   for (const host of ['adeventtracker.spotify.com','ads.spotify.com','ads-fa.spotify.com','pixel.spotify.com','analytics.spotify.com','pixel.byspotify.com','adstudio-assets.scdn.co','adxcel.com','amillionads.com']) {
     assert.ok(spotifyHostRule.condition.requestDomains.includes(host))
   }
-  for (const pat of ['||spotifycdn.com/audio/','||scdn.co/audio/','||scdn.co/mp3/','||akamaized.net/audio/']) {
+  for (const pat of ['||spotifycdn.com/audio/','||scdn.co/audio/','||scdn.co/mp3/','||audio-ak-spotify-com.akamaized.net/audio/']) {
     const r = rules.find(rule=>rule.condition.urlFilter===pat)
     assert.ok(r, 'Missing Spotify $media ad rule: '+pat)
     assert.deepEqual(r.condition.topDomains, ['open.spotify.com'])
@@ -332,6 +333,55 @@ test('stats keep 30 active dates plus lifetime counters across month boundaries'
   assert.equal(stats.days['2026-02-04'].ads,2)
   assert.equal(stats.total.ads,70)
 })
+test('v0.21 uBO-parity features: siteRules, CNAME paths, surrogates, subPaths, scopedAllow, procedural & scriptlets',()=>{
+  const s = applyPatch(defaults, {siteRules:['news.example>cdn.tracker.example:allow','shop.example>evil.example:block']})
+  assert.deepEqual(s.siteRules, ['news.example>cdn.tracker.example:allow','shop.example>evil.example:block'])
+  assert.throws(()=>applyPatch(defaults,{siteRules:['invalid-rule']}))
+  const lists = {
+    ads:['a.test'], trackers:['b.test'],
+    subPaths:[{urlFilter:'||firstparty.example/ads/promo.js', category:'ads', resourceTypes:['script']}],
+    scopedAllow:[{domain:'cdn.example', topDomains:['app.example'], resourceTypes:['script']}]
+  }
+  const rules = compile(s, lists)
+  assert.ok(rules.some(r=>r.id===35 && r.action.redirect?.extensionPath==='/surrogates/google-ima.js'))
+  assert.ok(rules.some(r=>r.id===36 && r.action.redirect?.extensionPath==='/surrogates/amazon-apstag.js'))
+  assert.ok(rules.some(r=>r.id===37 && r.condition.urlFilter==='/matomo.php?'))
+  assert.ok(rules.some(r=>r.id===40 && r.condition.urlFilter==='/b/ss/'))
+  const siteAllow = rules.find(r=>r.id===700)
+  assert.equal(siteAllow.action.type, 'allow')
+  assert.equal(siteAllow.priority, 6)
+  assert.deepEqual(siteAllow.condition.topDomains, ['news.example'])
+  assert.deepEqual(siteAllow.condition.requestDomains, ['cdn.tracker.example'])
+  const siteBlock = rules.find(r=>r.id===900)
+  assert.equal(siteBlock.action.type, 'block')
+  assert.deepEqual(siteBlock.condition.topDomains, ['shop.example'])
+  assert.deepEqual(siteBlock.condition.requestDomains, ['evil.example'])
+  assert.ok(rules.some(r=>r.id===1100 && r.condition.urlFilter==='||firstparty.example/ads/promo.js'))
+  assert.ok(rules.some(r=>r.id===1600 && r.action.type==='allow' && r.condition.requestDomains.includes('cdn.example')))
+  assert.ok(rules.some(r=>r.id===41 && r.action.redirect?.extensionPath==='/surrogates/adsbygoogle.js'))
+  assert.ok(rules.some(r=>r.id===42 && r.action.redirect?.extensionPath==='/surrogates/analytics.js'))
+  assert.ok(rules.some(r=>r.id===43 && r.action.redirect?.extensionPath==='/surrogates/gtag.js'))
+  assert.ok(rules.some(r=>r.id===44 && r.action.redirect?.extensionPath==='/surrogates/scorecard.js'))
+  assert.ok(rules.some(r=>r.id===45 && r.condition.urlFilter==='||accounts.google.com/gsi/iframe'))
+  const parsed = parseList([
+    'example.org##.card:has-text(/Sponsored/i):upward(2)',
+    'example.org##.nag:remove()',
+    'example.org##+js(set, canRunAds, true)',
+    'example.org##+js(aopr, adblockDetect)',
+    'example.org##+js(nostif, antiAdblock, 1000)',
+    'example.org##+js(rc, modal-open, body)',
+    '||ads.example^$domain=news.example|~ok.example',
+    '@@||cdn.example^$domain=news.example'
+  ].join('\n'))
+  assert.equal(parsed.procedural['example.org'].length, 2)
+  assert.equal(parsed.scriptlets['example.org'].length, 4)
+  assert.equal(parsed.scriptlets['example.org'][0].prop, 'canRunAds')
+  assert.equal(parsed.scriptlets['example.org'][1].kind, 'aopr')
+  assert.equal(parsed.scriptlets['example.org'][2].kind, 'nostif')
+  assert.equal(parsed.scriptlets['example.org'][3].kind, 'rc')
+  assert.equal(parsed.paths.length, 2)
+  assert.equal(parsed.paths[1].allow, true)
+})
 
 test('advanced third-party controls are opt-in and honor temporary and permanent pauses',()=>{
   const keys=['thirdPartyFonts','thirdPartyFrames','thirdPartyMedia','thirdPartyScripts']
@@ -355,4 +405,41 @@ test('new preferences validate backup values and default to a 30 minute pause',(
     assert.throws(()=>applyPatch(defaults,patch))
   const next=applyPatch(defaults,{pauseDuration:60,updateHours:48,logMode:'domains',badgeMode:'off'})
   assert.deepEqual(applyPatch(defaults,JSON.parse(JSON.stringify(next))),next)
+})
+
+test('all 500 per-site groups compile with no collisions and obey pauses', async () => {
+  const {compileSiteRules, isSiteRule} = await import('../extension/core.js')
+  for (const mode of ['allow','block']) {
+    const siteRules = Array.from({length:500}, (_,i)=>'pub'+i+'.test>vendor.test:'+mode)
+    const s = applyPatch(defaults,{siteRules})
+    const rules = compileSiteRules(s)
+    assert.equal(rules.length,500)
+    assert.equal(new Set(rules.map(r=>r.id)).size,500)
+    assert.ok(rules.every(r=>isSiteRule(r.id) && allRuleIds.includes(r.id) && r.condition.domainType==='thirdParty'))
+    assert.deepEqual(compile(s,{}).filter(r=>isSiteRule(r.id)),rules)
+    assert.equal(compileSiteRules(s,['pub201.test']).length,499)
+    assert.equal(compileSiteRules({...s,enabled:false}).length,0)
+  }
+  assert.equal(new Set(allRuleIds).size,allRuleIds.length)
+  assert.deepEqual(applyPatch(defaults,{siteRules:['a.test>b.test:block','a.test>b.test:allow']}).siteRules,['a.test>b.test:allow'])
+})
+
+test('tracker paths keep tracker priority and exceptions never count as blocks', async () => {
+  const {parseExtras} = await import('../extension/filters.js')
+  const subPaths=[], scopedAllow=[]
+  parseExtras([
+    '||stats.test/path$script',
+    '@@||stats.test^$3p,script,domain=shop.test|~private.shop.test',
+    '@@||stats.test^$domain=shop.test,unsupported'
+  ].join('\n'),'trackers',subPaths,scopedAllow)
+  assert.equal(scopedAllow.length,1)
+  const rules=compile(defaults,{subPaths,scopedAllow},[{enabled:true,domains:[],third:[],allow:[],paths:[{allow:true,urlFilter:'||cdn.test/script'}]}])
+  const path=rules.find(r=>r.condition.urlFilter==='||stats.test/path')
+  assert.equal(categories[path.id],'trackers')
+  assert.equal(path.priority,4)
+  const exception=rules.find(r=>r.id===1600)
+  assert.deepEqual(exception.condition.excludedTopDomains,['private.shop.test'])
+  assert.deepEqual(exception.condition.resourceTypes,['script'])
+  assert.equal(exception.condition.domainType,'thirdParty')
+  assert.ok(rules.filter(r=>r.action.type==='allow').every(r=>!categories[r.id]))
 })

@@ -9,7 +9,7 @@ export const defaults = {
   webrtc:true, fingerprint:true, httpsUpgrade:true, blockAbTests:true, privacySandbox:true,
   thirdPartyFonts:false, thirdPartyFrames:false, thirdPartyMedia:false, thirdPartyScripts:false,
   logMode:'full', badgeMode:'count', pauseDuration:30, updateHours:24,
-  autoUpdate:true, theme:'system', allowlist:[], blocked:[], disabledFilters:[]
+  autoUpdate:true, theme:'system', allowlist:[], blocked:[], disabledFilters:[], siteRules:[]
 }
 
 export const presets = {
@@ -68,6 +68,16 @@ export function applyPatch(settings, patch) {
         if (!Array.isArray(value) || value.length > 100 || !value.every(v => typeof v === 'string' && v.length <= 200))
           throw Error('Invalid filter selection.')
         next[key] = [...new Set(value)]
+      } else if (key === 'siteRules') {
+        if (!Array.isArray(value) || value.length > 500) throw Error('Limit is 500 per-site rules.')
+        const clean = new Map()
+        for (const raw of value) {
+          if (typeof raw !== 'string') throw Error('Invalid per-site rule.')
+          const m = /^([^>:]+)>([^>:]+):(allow|block)$/.exec(raw.trim())
+          if (!m) throw Error('Invalid per-site rule.')
+          clean.set(normalize(m[1]) + '>' + normalize(m[2]), m[3])
+        }
+        next[key] = Array.from(clean, ([pair, mode]) => pair + ':' + mode)
       } else {
         if (!Array.isArray(value) || value.length > 2000) throw Error('Limit is 2,000 domains per list.')
         next[key] = [...new Set(value.map(normalize))]
@@ -112,7 +122,15 @@ const trackingPaths = [
   '||trc.taboola.com^', '||widgets.outbrain.com/outbrain.js',
   '||log.outbrainimg.com^', '||browser.events.data.microsoft.com^',
   '||vortex.data.microsoft.com^', '||app-measurement.com/a',
-  '||bam.nr-data.net^', '||js-agent.newrelic.com^'
+  '||bam.nr-data.net^', '||js-agent.newrelic.com^',
+  '/_vercel/insights/', '/_vercel/speed-insights/', '/cdn-cgi/rum'
+]
+
+const cnameTrackerPaths = [
+  {id:37, urlFilter:'/matomo.php?', resourceTypes:['image','xmlhttprequest','ping']},
+  {id:38, urlFilter:'/piwik.php?', resourceTypes:['image','xmlhttprequest','ping']},
+  {id:39, urlFilter:'/g/collect?v=2', resourceTypes:['image','xmlhttprequest','ping']},
+  {id:40, urlFilter:'/b/ss/', resourceTypes:['image','xmlhttprequest','ping']}
 ]
 
 const adPaths = [
@@ -140,11 +158,21 @@ const adPaths = [
 
 export const trackingParams = [
   'utm_source','utm_medium','utm_campaign','utm_term','utm_content','utm_id',
-  'fbclid','gclid','gbraid','wbraid','dclid','msclkid','mc_cid','mc_eid',
-  'yclid','_hsenc','_hsmi','igshid','ref_src','ref_url','vero_id',
+  'utm_name','utm_reader','utm_source_platform','utm_creative_format','utm_marketing_tactic',
+  'fbclid','fb_action_ids','fb_action_types','fb_source','fb_ref',
+  'gclid','gbraid','wbraid','dclid','msclkid','mc_cid','mc_eid',
+  'yclid','ymclid','_openstat','_hsenc','_hsmi','__hsfp','__hssc','__hstc',
+  'igshid','ref_src','ref_url','vero_id','vero_conv',
   'ttclid','twclid','li_fat_id','ScCid','epik','sclid','srsltid',
   'mkt_tok','oly_enc_id','oly_anon_id','rb_clickid','wickedid',
-  '__hsfp','__hssc','__hstc'
+  'pf_rd_p','pf_rd_r','pf_rd_s','pf_rd_t','pf_rd_i','pf_rd_m',
+  'pd_rd_r','pd_rd_w','pd_rd_wg','trkCampaign',
+  'sc_campaign','sc_channel','sc_content','sc_medium','sc_outcome','sc_geo','sc_country',
+  'ga_source','ga_medium','ga_term','ga_content','ga_campaign','ga_place',
+  'hsa_acc','hsa_cam','hsa_grp','hsa_ad','hsa_src','hsa_net','hsa_ver',
+  'pk_campaign','pk_kwd','pk_source','pk_medium','pk_content',
+  'mtm_campaign','mtm_kwd','mtm_source','mtm_medium','mtm_content',
+  'icid','irclickid','irgwc','zanpid','is_from_webapp','sender_device'
 ]
 
 const widgetDomains = [
@@ -173,15 +201,35 @@ export const resourceBlocks = [
 export const categories = {
   1:'ads',2:'trackers',3:'custom',5:'trackers',6:'ads',7:'extended',8:'ads',9:'scams',
   10:'popups',11:'custom',12:'trackers',14:'trackers',15:'trackers',16:'ads',17:'ads',20:'trackers',
-  21:'extended',22:'extended',23:'ads',27:'trackers',28:'trackers',29:'ads',30:'ads'
+  21:'extended',22:'extended',23:'ads',27:'trackers',28:'trackers',29:'ads',30:'ads',
+  35:'ads',36:'ads',37:'trackers',38:'trackers',39:'trackers',40:'trackers',
+  41:'ads',42:'trackers',43:'trackers',44:'trackers',45:'extended',46:'trackers'
 }
 for (const [id] of resourceBlocks) categories[id] = 'custom'
 audioRules.forEach((_,index)=>{ categories[400+index]='ads' })
 trackingPaths.forEach((_,index)=>{ categories[100+index]='trackers' })
 adPaths.forEach((_,index)=>{ categories[200+index]='ads' })
 export const MAX_CUSTOM_PATHS = 200
+export const MAX_SITE_RULES = 500
+export const MAX_SUB_PATHS = 1200
+export const MAX_SCOPED_ALLOW = 1200
+// Keep legacy rule ids stable and reserve disjoint overflow ranges.
+const siteAllowId = i => i < 200 ? 700+i : 3000+i
+const siteBlockId = i => i < 200 ? 900+i : 3500+i
+const adPathId = i => i < 500 ? 1100+i : 4000+i
+const trackerPathId = i => 5200+i
+const customAllowId = i => 6400+i
 for (let i=0; i<MAX_CUSTOM_PATHS; i++) categories[500+i] = 'custom'
-export const allRuleIds = [4, 13, 18, 19, 24, 25, 26, ...Object.keys(categories).map(Number)]
+for (let i=0; i<MAX_SITE_RULES; i++) categories[siteBlockId(i)] = 'custom'
+for (let i=0; i<MAX_SUB_PATHS; i++) {
+  categories[adPathId(i)] = 'ads'
+  categories[trackerPathId(i)] = 'trackers'
+}
+const nonBlockRuleIds = [4, 13, 18, 19, 24, 25, 26]
+for (let i=0; i<MAX_SITE_RULES; i++) nonBlockRuleIds.push(siteAllowId(i))
+for (let i=0; i<MAX_CUSTOM_PATHS; i++) nonBlockRuleIds.push(customAllowId(i))
+for (let i=0; i<MAX_SCOPED_ALLOW; i++) nonBlockRuleIds.push(1600+i)
+export const allRuleIds = [...nonBlockRuleIds, ...Object.keys(categories).map(Number)]
 
 function resolveLists(lists, disabledFilters=[]) {
   if (!lists.bySource || !disabledFilters.length) return lists
@@ -191,14 +239,18 @@ function resolveLists(lists, disabledFilters=[]) {
     popupHosts:new Set(), annoyances:new Set(), widgets:new Set(),
     adsThird:new Set(), trackersThird:new Set(), annoyancesThird:new Set(), allow:new Set()
   }
+  const subPaths = []
+  const scopedAllow = []
   for (const [title, entry] of Object.entries(lists.bySource)) {
     if (off.has(title)) continue
     for (const h of entry.domains || []) groups[entry.category]?.add(h)
     if (groups[entry.category+'Third']) for (const h of entry.third || []) groups[entry.category+'Third'].add(h)
     else if (entry.category === 'popupHosts') for (const h of entry.third || []) groups.popupHosts.add(h)
     for (const h of entry.allow || []) groups.allow.add(h)
+    for (const p of entry.subPaths || []) if (subPaths.length < MAX_SUB_PATHS) subPaths.push(p)
+    for (const a of entry.scopedAllow || []) if (scopedAllow.length < MAX_SCOPED_ALLOW) scopedAllow.push(a)
   }
-  const out = {}
+  const out = {subPaths, scopedAllow}
   const seen = new Set()
   for (const [key, set] of Object.entries(groups)) {
     out[key] = [...set].filter(h => key==='scams' || key==='allow' || !seen.has(h))
@@ -266,12 +318,21 @@ export function compile(s, rawLists, imports=[], tempAllow=[]) {
     if (s.antiAdblock) {
       const gptCond = {urlFilter:'||securepubads.g.doubleclick.net/tag/js/gpt.js',resourceTypes:['script']}
       const aaCond = {requestDomains:['fundingchoicesmessages.google.com','getadmiral.com','functionalclam.com','blockadblock.com'],resourceTypes:['script']}
+      const imaCond = {urlFilter:'||imasdk.googleapis.com/js/sdkloader/ima3.js',resourceTypes:['script']}
+      const apstagCond = {urlFilter:'||c.amazon-adsystem.com/aax2/apstag.js',resourceTypes:['script']}
+      const adsbygoogleCond = {urlFilter:'||pagead2.googlesyndication.com/pagead/js/adsbygoogle.js',resourceTypes:['script']}
       if (exempt.length) {
         gptCond.excludedTopDomains = exempt
         aaCond.excludedTopDomains = exempt
+        imaCond.excludedTopDomains = exempt
+        apstagCond.excludedTopDomains = exempt
+        adsbygoogleCond.excludedTopDomains = exempt
       }
       rules.push({id:16,priority:5,condition:gptCond,action:{type:'redirect',redirect:{extensionPath:'/surrogates/gpt.js'}}})
       rules.push({id:17,priority:5,condition:aaCond,action:{type:'redirect',redirect:{extensionPath:'/surrogates/noop.js'}}})
+      rules.push({id:35,priority:5,condition:imaCond,action:{type:'redirect',redirect:{extensionPath:'/surrogates/google-ima.js'}}})
+      rules.push({id:36,priority:5,condition:apstagCond,action:{type:'redirect',redirect:{extensionPath:'/surrogates/amazon-apstag.js'}}})
+      rules.push({id:41,priority:5,condition:adsbygoogleCond,action:{type:'redirect',redirect:{extensionPath:'/surrogates/adsbygoogle.js'}}})
     }
   }
   if (s.trackers) {
@@ -292,6 +353,19 @@ export function compile(s, rawLists, imports=[], tempAllow=[]) {
       'cdn.onesignal.com','api.onesignal.com','email.mailgun.net','mandrillapp.com',
       'assets.mailerlite.com','mailchimp.com','app.convertkit.com'])], true)
     trackingPaths.forEach((urlFilter,index)=>add(100+index,{urlFilter}))
+    cnameTrackerPaths.forEach(({id,urlFilter,resourceTypes})=>add(id,{urlFilter,resourceTypes}))
+    if (s.antiAdblock) {
+      const trackerSurrogates = [
+        [42, '||google-analytics.com/analytics.js', '/surrogates/analytics.js'],
+        [43, '||googletagmanager.com/gtag/js', '/surrogates/gtag.js'],
+        [44, '||sb.scorecardresearch.com/beacon.js', '/surrogates/scorecard.js']
+      ]
+      for (const [id, urlFilter, extensionPath] of trackerSurrogates) {
+        const cond = {urlFilter, resourceTypes:['script']}
+        if (exempt.length) cond.excludedTopDomains = exempt
+        rules.push({id, priority:5, condition:cond, action:{type:'redirect', redirect:{extensionPath}}})
+      }
+    }
     if (s.socialTrackers) {
       block(20, socialTrackerDomains, true)
       const redditCond = {
@@ -308,6 +382,9 @@ export function compile(s, rawLists, imports=[], tempAllow=[]) {
         id:12, priority:1, condition,
         action:{type:'redirect',redirect:{transform:{queryTransform:{removeParams:trackingParams}}}}
       })
+      // Only remove the share id on YouTube. Short keys may carry application state elsewhere.
+      rules.push({id:46, priority:2, condition:{...condition,requestDomains:['youtube.com','youtu.be']},
+        action:{type:'redirect',redirect:{transform:{queryTransform:{removeParams:[...trackingParams,'si']}}}}})
     }
     if (s.beacons) {
       add(14, {domainType:'thirdParty', resourceTypes:['ping']})
@@ -357,6 +434,7 @@ export function compile(s, rawLists, imports=[], tempAllow=[]) {
   if (s.annoyances) {
     block(21, lists.annoyances)
     block(22, [...new Set([...(lists.annoyancesThird || []), 'wrapper-api.sp-prod.net', 'cookies-data.onetrust.io'])], true)
+    add(45, {urlFilter:'||accounts.google.com/gsi/iframe', domainType:'thirdParty', resourceTypes:['sub_frame']})
   }
   if (s.scams && lists.scams?.length) {
     const condition = {
@@ -380,15 +458,75 @@ export function compile(s, rawLists, imports=[], tempAllow=[]) {
       condition:allowCond
     })
   }
+  const subPaths = (lists.subPaths || []).filter(p => (p.category === 'ads' && s.ads) || (p.category === 'trackers' && s.trackers)).slice(0, MAX_SUB_PATHS)
+  subPaths.forEach((entry, index) => {
+    const condition = {urlFilter: entry.urlFilter}
+    if (entry.thirdParty) condition.domainType = 'thirdParty'
+    if (entry.resourceTypes?.length) condition.resourceTypes = entry.resourceTypes
+    if (entry.topDomains?.length) condition.topDomains = [...entry.topDomains]
+    if (entry.excludedTopDomains?.length) condition.excludedTopDomains = [...entry.excludedTopDomains]
+    add(entry.category === 'trackers' ? trackerPathId(index) : adPathId(index), condition)
+  })
+  const scopedAllow = (lists.scopedAllow || []).slice(0, MAX_SCOPED_ALLOW)
+  scopedAllow.forEach((entry, index) => {
+    if (s.blocked.some(b => entry.domain === b || entry.domain.endsWith('.' + b))) return
+    const condition = {requestDomains:[entry.domain], topDomains:entry.topDomains}
+    if (entry.thirdParty) condition.domainType = 'thirdParty'
+    if (entry.excludedTopDomains?.length) condition.excludedTopDomains = entry.excludedTopDomains
+    if (entry.resourceTypes?.length) condition.resourceTypes = entry.resourceTypes
+    else condition.excludedResourceTypes = ['main_frame']
+    rules.push({id:1600 + index, priority:4, action:{type:'allow'}, condition})
+  })
   block(3, [...new Set([...s.blocked,...active.flatMap(i=>i.domains)])])
   block(11, [...new Set(active.flatMap(i=>i.third))],true)
+  // Legacy profiles could enable more paths than the editor permits. Keep them bootable.
   const customPaths = active.flatMap(i=>i.paths || []).slice(0, MAX_CUSTOM_PATHS)
   customPaths.forEach((entry,index)=>{
     const condition = {urlFilter:entry.urlFilter}
     if (entry.thirdParty) condition.domainType = 'thirdParty'
     if (entry.resourceTypes?.length) condition.resourceTypes = entry.resourceTypes
-    add(500+index, condition)
+    if (entry.topDomains?.length) condition.topDomains = [...entry.topDomains]
+    if (entry.excludedTopDomains?.length) condition.excludedTopDomains = [...entry.excludedTopDomains]
+    if (entry.allow) {
+      if (!condition.resourceTypes) condition.excludedResourceTypes = ['main_frame']
+      rules.push({id:customAllowId(index), priority:5, action:{type:'allow'}, condition})
+    } else {
+      add(500+index, condition)
+    }
   })
+  rules.push(...compileSiteRules(s, tempAllow))
+  return rules
+}
+
+// Updating the per-site firewall never needs to reparse the subscription database.
+export function isSiteRule(id) {
+  return (id >= 700 && id < 1100) || (id >= 3200 && id < 3500) || (id >= 3700 && id < 4000)
+}
+export function compileSiteRules(s, tempAllow = []) {
+  const rules = []
+  if (!s.enabled) return rules
+  const exempt = [...new Set([...s.allowlist, ...tempAllow])]
+  const siteAllowMap = new Map()
+  const siteBlockMap = new Map()
+  for (const raw of s.siteRules || []) {
+    const m = /^([^>:]+)>([^>:]+):(allow|block)$/.exec(raw)
+    if (!m) continue
+    const [, site, host, mode] = m
+    if (exempt.some(d => site === d || site.endsWith('.' + d))) continue
+    const target = mode === 'allow' ? siteAllowMap : siteBlockMap
+    const set = target.get(site) || new Set()
+    set.add(host)
+    target.set(site, set)
+  }
+  for (const [type, groups, ruleId] of [['allow', siteAllowMap, siteAllowId], ['block', siteBlockMap, siteBlockId]]) {
+    let index = 0
+    for (const [site, hosts] of groups) {
+      if (index >= MAX_SITE_RULES) throw Error('Too many site rules.')
+      const condition = {domainType:'thirdParty', topDomains:[site], requestDomains:[...hosts], excludedResourceTypes:['main_frame']}
+      if (exempt.length) condition.excludedTopDomains = exempt
+      rules.push({id:ruleId(index++), priority:type === 'allow' ? 6 : 5, action:{type}, condition})
+    }
+  }
   return rules
 }
 

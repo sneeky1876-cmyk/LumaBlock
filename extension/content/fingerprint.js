@@ -8,9 +8,18 @@
   // Start active at document_start so synchronous <head> fingerprinting checks
   // are covered before async settings arrive from the isolated world.
   let enabled = true;
-  listen('lumablock:fp', event => {
-    enabled = event.detail === true;
-  });
+  let fpChannel = '';
+  function connectFp(event) {
+    if (typeof event.detail !== 'string' || !/^[0-9a-f]{32}$/.test(event.detail)) return;
+    event.stopImmediatePropagation();
+    window.removeEventListener('lumablock:fp-connect', connectFp, true);
+    fpChannel = event.detail;
+    listen(fpChannel + ':fp', e => {
+      enabled = e.detail === true;
+    });
+    emit(new Notice(fpChannel + ':fp-connected'));
+  }
+  listen('lumablock:fp-connect', connectFp, true);
 
   // Per-page session seed: deterministic within this page session so repeated
   // reads stay consistent, while defeating cross-site and cross-session tracking.

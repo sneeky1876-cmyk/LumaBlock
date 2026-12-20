@@ -171,12 +171,24 @@
     tryReject();
     if (clicked) return;
 
-    observer = new MutationObserver(schedule);
+    const CMP_HINT = /onetrust|cookie|consent|didomi|qc-cmp|truste|usercentrics|klaro|cmplz|cky|sp_message|fc-consent|ketch|lanyard/i;
+    observer = new MutationObserver(records => {
+      for (const rec of records) {
+        for (const node of rec.addedNodes) {
+          if (!(node instanceof Element)) continue;
+          const idCls = (node.id || '') + ' ' + (typeof node.className === 'string' ? node.className : '');
+          if (CMP_HINT.test(idCls) || node.tagName === 'DIALOG' || node.getAttribute('role') === 'dialog') {
+            schedule();
+            return;
+          }
+        }
+      }
+    });
     const root = document.body || document.documentElement;
     if (root) {
-      observer.observe(root, {childList: true, subtree: true, attributes: true, attributeFilter: ['style', 'class', 'hidden']});
+      observer.observe(root, {childList: true, subtree: true});
     }
-    stopTimer = setTimeout(stop, 6000);
+    stopTimer = setTimeout(stop, 4000);
   }
 
   init();

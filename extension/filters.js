@@ -24,12 +24,133 @@ export const sources = [
   ['uBlock filters – Badware risks','scams',uassets+'badware.txt',1500,'! Title: uBlock₀ filters – Badware risks'],
   ['AdGuard Cookie Notices filter','annoyances',adguard+'18.txt',50],
   ["HaGeZi's Apple Tracker",'trackers',hagezi+'native.apple.txt',50],
-  ["HaGeZi's Amazon Tracker",'trackers',hagezi+'native.amazon.txt',200]
+  ["HaGeZi's Amazon Tracker",'trackers',hagezi+'native.amazon.txt',200],
+  ['uBlock filters – Unbreak','unbreak',uassets+'unbreak.txt',0,'! Title: uBlock₀ filters – Unbreak'],
+  ['EasyList Germany','ads','https://easylist.to/easylistgermany/easylistgermany.txt',0,'EasyList Germany'],
+  ['AdGuard Other Annoyances filter','annoyances',adguard+'21.txt',0,'AdGuard Other Annoyances']
 ]
 const LABEL = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
 const RULE = /^\|\|([a-z0-9.-]{3,253})\^$/i;
 const THIRD = /\$(?:third-party|3p)$/i;
 const DOC = /\$(?:all|doc|document)$/i;
+const SUB_RES = {
+  script:'script', image:'image', stylesheet:'stylesheet', css:'stylesheet',
+  xmlhttprequest:'xmlhttprequest', xhr:'xmlhttprequest',
+  subdocument:'sub_frame', frame:'sub_frame', media:'media', font:'font', ping:'ping'
+};
+const SUB_PATH = /^(\|\|[a-z0-9.-]{3,253}\/[^\s${}<>*]{2,140})(?:\$([a-z0-9,|.=~-]+))?$/i;
+const SCOPED_ALLOW = /^@@\|\|([a-z0-9.-]{3,253})\^\$([a-z0-9,|.=~-]+)$/i;
+const MAX_SUB_PATHS = 1200;
+const MAX_SUB_PATHS_PER_SOURCE = 300;
+const MAX_SCOPED_ALLOW = 1200;
+const MAX_SCOPED_ALLOW_PER_SOURCE = 240;
+const MAX_SITE_COSMETICS = 12000;
+const MAX_SITE_COSMETICS_PER_SOURCE = 2500;
+const UNSAFE_COSMETIC = /[{}\n\r<>@]|url\(|:(?:has-text|matches-css|matches-path|min-text-length|upward|xpath|remove|remove-attr|remove-class|style|watch-attr|others|shadow|is\(|has\()/i;
+
+function validHost(domain) {
+  const labels = domain.split('.');
+  return labels.length >= 2 &&
+    labels.every(label => LABEL.test(label)) &&
+    /^(?:[a-z]{2,63}|xn--[a-z0-9-]+)$/.test(labels.at(-1));
+}
+
+export function parseExtras(text, category, subPaths, scopedAllow, siteCosmetics, cosState) {
+  const wantPaths = category === 'ads' || category === 'trackers';
+  const wantCosmetics = Boolean(siteCosmetics) && (category === 'ads' || category === 'annoyances');
+  for (const raw of text.split('\n')) {
+    const line = raw.trim();
+    if (!line || line[0] === '!') continue;
+    if (line.includes('##')) {
+      if (!wantCosmetics || (cosState && cosState.count >= MAX_SITE_COSMETICS)) continue;
+      if (line.includes('#@#') || line.includes('#?#') || line.includes('#$#') || line.includes('#%#')) continue;
+      const idx = line.indexOf('##');
+      if (idx <= 0) continue;
+      const hostPart = line.slice(0, idx);
+      const sel = line.slice(idx + 2).trim();
+      if (!sel || sel.length > 140 || sel.startsWith('+js(') || sel.startsWith('^') || UNSAFE_COSMETIC.test(sel)) continue;
+      const hosts = hostPart.split(',').map(h => h.trim().toLowerCase());
+      if (hosts.length > 4 || hosts.some(h => !h || h.startsWith('~') || !validHost(h))) continue;
+      for (const h of hosts) {
+        if (cosState && cosState.count >= MAX_SITE_COSMETICS) break;
+        const list = siteCosmetics[h] ??= [];
+        if (list.length < 12 && !list.includes(sel)) {
+          list.push(sel);
+          if (cosState) cosState.count++;
+        }
+      }
+      continue;
+    }
+    if (line.includes('#@#')) continue;
+    if (scopedAllow && scopedAllow.length < MAX_SCOPED_ALLOW && line.startsWith('@@||')) {
+      const m = SCOPED_ALLOW.exec(line);
+      if (!m) continue;
+      const domain = m[1].toLowerCase();
+      if (!validHost(domain)) continue;
+      const opts = m[2].toLowerCase().split(',');
+      let topDomains = [], excludedTopDomains = [], resourceTypes = [], thirdParty = false, ok = true;
+      for (const opt of opts) {
+        if (opt.startsWith('domain=')) {
+          for (const d of opt.slice(7).split('|')) {
+            const negative = d.startsWith('~');
+            const host = negative ? d.slice(1) : d;
+            if (!validHost(host)) { ok = false; break; }
+            (negative ? excludedTopDomains : topDomains).push(host);
+          }
+        } else if (Object.hasOwn(SUB_RES, opt)) {
+          resourceTypes.push(SUB_RES[opt]);
+        } else if (opt === '3p' || opt === 'third-party') {
+          thirdParty = true;
+        } else {
+          ok = false; break;
+        }
+      }
+      if (ok && topDomains.length && topDomains.length <= 10) {
+        const entry = {domain, topDomains:[...new Set(topDomains)]};
+        if (resourceTypes.length) entry.resourceTypes = [...new Set(resourceTypes)];
+        if (excludedTopDomains.length) entry.excludedTopDomains = [...new Set(excludedTopDomains)];
+        if (thirdParty) entry.thirdParty = true;
+        scopedAllow.push(entry);
+      }
+      continue;
+    }
+    if (wantPaths && subPaths && subPaths.length < MAX_SUB_PATHS && line.startsWith('||') && line.includes('/')) {
+      const m = SUB_PATH.exec(line);
+      if (!m) continue;
+      const urlFilter = m[1];
+      const hostInPath = urlFilter.slice(2, urlFilter.indexOf('/')).toLowerCase();
+      if (/[^\x21-\x7e]/.test(urlFilter) || !validHost(hostInPath)) continue;
+      const opts = m[2] ? m[2].toLowerCase().split(',') : [];
+      let thirdParty = false, ok = true, topDomains = [], excludedTopDomains = [], resourceTypes = [];
+      for (const opt of opts) {
+        if (!opt) { ok = false; break; }
+        if (opt === 'third-party' || opt === '3p') thirdParty = true;
+        else if (Object.hasOwn(SUB_RES, opt)) resourceTypes.push(SUB_RES[opt]);
+        else if (opt.startsWith('domain=')) {
+          for (const d of opt.slice(7).split('|')) {
+            if (!d) { ok = false; break; }
+            if (d.startsWith('~')) {
+              const ex = d.slice(1);
+              if (!validHost(ex)) { ok = false; break; }
+              excludedTopDomains.push(ex);
+            } else {
+              if (!validHost(d)) { ok = false; break; }
+              topDomains.push(d);
+            }
+          }
+        } else { ok = false; break; }
+      }
+      if (ok && (resourceTypes.length || thirdParty || topDomains.length)) {
+        const entry = {urlFilter, category};
+        if (thirdParty) entry.thirdParty = true;
+        if (resourceTypes.length) entry.resourceTypes = [...new Set(resourceTypes)];
+        if (topDomains.length) entry.topDomains = [...new Set(topDomains)];
+        if (excludedTopDomains.length) entry.excludedTopDomains = [...new Set(excludedTopDomains)];
+        subPaths.push(entry);
+      }
+    }
+  }
+}
 
 // Never strip options, paths or exceptions to turn them into broader blocks.
 export function parseDomains(text, thirdParty, allow, includeDoc = false) {
@@ -98,42 +219,99 @@ async function readSource([title,category,url,min,altHeader]) {
   const third = new Set()
   const allow = new Set()
   const domains = parseDomains(text,third,allow,category==='scams')
+  const subPaths = []
+  const scopedAllow = []
+  const siteCosmetics = {}
+  const cosState = {count: 0}
+  parseExtras(text, category, subPaths, scopedAllow, siteCosmetics, cosState)
   if (domains.size < min) throw new Error('Incomplete ' + title + ' list.')
-  return {title,category,domains,third,allow}
+  return {title,category,domains,third,allow,subPaths,scopedAllow,siteCosmetics}
 }
 
 export async function download() {
   const groups = {
     ads:new Set(), trackers:new Set(), extended:new Set(), scams:new Set(),
-    popupHosts:new Set(), annoyances:new Set(), widgets:new Set(),
+    popupHosts:new Set(), annoyances:new Set(), widgets:new Set(), unbreak:new Set(),
     adsThird:new Set(), trackersThird:new Set(), annoyancesThird:new Set(), allow:new Set()
   }
   const counts = {}
   const bySource = {}
+  const allSubPaths = []
+  const seenSubPaths = new Set()
+  const allScopedAllow = []
+  const seenScopedAllow = new Set()
+  const allSiteCosmetics = {}
+  const cosmeticsBySource = {}
+  let totalCosmetics = 0
   // Limit peak memory from decompression and parsing.
   for (let i=0; i<sources.length; i+=2) {
     const pair = await Promise.all(sources.slice(i,i+2).map(readSource))
-    for (const {title,category,domains,third,allow} of pair) {
+    for (const {title,category,domains,third,allow,subPaths,scopedAllow,siteCosmetics} of pair) {
       const hasThird = Boolean(groups[category+'Third']) || category === 'popupHosts'
-      counts[title] = category === 'popupHosts' ? new Set([...domains, ...third]).size : domains.size + (hasThird ? third.size : 0)
-      bySource[title] = {category, domains:[...domains], third:hasThird ? [...third] : [], allow:[...allow]}
-      for (const host of domains) groups[category].add(host)
+      const dedupPaths = []
+      for (const p of subPaths) {
+        if (dedupPaths.length >= MAX_SUB_PATHS_PER_SOURCE || allSubPaths.length >= MAX_SUB_PATHS) break
+        const k = JSON.stringify(p)
+        if (!seenSubPaths.has(k)) {
+          seenSubPaths.add(k)
+          allSubPaths.push(p)
+          dedupPaths.push(p)
+        }
+      }
+      const dedupScoped = []
+      const scopedCap = category === 'unbreak' ? 250 : MAX_SCOPED_ALLOW_PER_SOURCE
+      for (const a of scopedAllow) {
+        if (dedupScoped.length >= scopedCap || allScopedAllow.length >= MAX_SCOPED_ALLOW) break
+        const k = JSON.stringify(a)
+        if (!seenScopedAllow.has(k)) {
+          seenScopedAllow.add(k)
+          allScopedAllow.push(a)
+          dedupScoped.push(a)
+        }
+      }
+      const owned = cosmeticsBySource[title] = {}
+      let addedCos = 0
+      for (const [host, sels] of Object.entries(siteCosmetics || {})) {
+        if (addedCos >= MAX_SITE_COSMETICS_PER_SOURCE || totalCosmetics >= MAX_SITE_COSMETICS) break
+        const target = allSiteCosmetics[host] ??= []
+        for (const sel of sels) {
+          if (addedCos >= MAX_SITE_COSMETICS_PER_SOURCE || totalCosmetics >= MAX_SITE_COSMETICS || target.length >= 12) break
+          ;(owned[host] ??= []).push(sel)
+          if (!target.includes(sel)) {
+            target.push(sel)
+            totalCosmetics++
+            addedCos++
+          }
+        }
+      }
+      counts[title] = category === 'unbreak'
+        ? allow.size + dedupScoped.length
+        : (category === 'popupHosts' ? new Set([...domains, ...third]).size : domains.size + (hasThird ? third.size : 0) + dedupPaths.length + addedCos)
+      bySource[title] = {category, domains:[...domains], third:hasThird ? [...third] : [], allow:[...allow], subPaths:dedupPaths, scopedAllow:dedupScoped}
+      for (const host of domains) groups[category]?.add(host)
       if (groups[category+'Third']) for (const host of third) groups[category+'Third'].add(host)
       else if (category === 'popupHosts') for (const host of third) groups.popupHosts.add(host)
       for (const host of allow) groups.allow.add(host)
     }
   }
-  const result = {counts,bySource,updated:Date.now()}
+  const result = {counts,bySource,subPaths:allSubPaths,scopedAllow:allScopedAllow,siteCosmetics:allSiteCosmetics,cosmeticsBySource,updated:Date.now()}
   const seen = new Set()
   for (const [key,domains] of Object.entries(groups)) {
+    if (key === 'unbreak') continue
     result[key] = [...domains].filter(host=>key==='scams' || key==='allow' || !seen.has(host)).sort()
     if (key==='ads' || key==='trackers') for (const host of domains) seen.add(host)
   }
   return result
 }
 
-export async function bundled() {
+export async function bundled(needSources = true) {
   const response = await fetch(chrome.runtime.getURL('data/domains.json'));
   if (!response.ok) throw new Error('Bundled filters unavailable.');
-  return response.json();
+  const data = await response.json();
+  if (needSources && !data.bySource) {
+    const source = await fetch(chrome.runtime.getURL('data/sources.json'));
+    if (!source.ok) throw Error('Bundled source index unavailable.');
+    data.bySource = await source.json();
+  }
+  return data;
 }

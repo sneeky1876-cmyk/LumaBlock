@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "LumaBlock",
-  "version": "0.20.0",
+  "version": "0.24.0",
   "minimum_chrome_version": "145",
   "description": "Block ads, trackers and intrusive pop-ups with local controls and private statistics.",
   "icons": {
@@ -183,14 +183,29 @@
   "web_accessible_resources": [
     {
       "resources": [
-        "warning.html",
-        "surrogates/noop.js",
-        "surrogates/gpt.js"
+        "warning.html"
       ],
       "matches": [
         "http://*/*",
         "https://*/*"
       ]
+    },
+    {
+      "resources": [
+        "surrogates/noop.js",
+        "surrogates/gpt.js",
+        "surrogates/google-ima.js",
+        "surrogates/amazon-apstag.js",
+        "surrogates/adsbygoogle.js",
+        "surrogates/analytics.js",
+        "surrogates/gtag.js",
+        "surrogates/scorecard.js"
+      ],
+      "matches": [
+        "http://*/*",
+        "https://*/*"
+      ],
+      "use_dynamic_url": true
     }
   ]
 }
