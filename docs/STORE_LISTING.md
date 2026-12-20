@@ -34,7 +34,7 @@ This creates:
 
 ### Data Usage Checkboxes
 - Verify the final store disclosures against [the privacy policy](../PRIVACY.md) and actual permissions. Review local session logs, filter subscriptions, optional SponsorBlock requests, user scripts and Twitch playback requests before certifying.
-- **Privacy Policy URL:** https://github.com/sneeky1876-cmyk/LumaBlock/blob/main/PRIVACY.md
+- **Privacy Policy URL:** https://github.com/sneeky1876-cmyk/VeltGuard/blob/main/PRIVACY.md
 
 ### Single Purpose Statement
 > Blocks unwanted advertisements, tracking scripts, intrusive pop-ups, and known malicious domains while protecting user privacy locally in the browser.

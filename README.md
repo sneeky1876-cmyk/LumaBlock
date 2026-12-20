@@ -1,6 +1,6 @@
 # VeltGuard
 
-[Download](https://github.com/sneeky1876-cmyk/LumaBlock/releases/latest) · [Benchmarks](benchmarks/) · [Privacy / Datenschutz](PRIVACY.md) · [Terms / Nutzungsbedingungen](TERMS.md) · [Architecture](docs/architecture.md)
+[Download](https://github.com/sneeky1876-cmyk/VeltGuard/releases/latest) · [Benchmarks](benchmarks/) · [Privacy / Datenschutz](PRIVACY.md) · [Terms / Nutzungsbedingungen](TERMS.md) · [Architecture](docs/architecture.md)
 
 **VeltGuard** is a fast, local-first Manifest V3 ad, tracker, and privacy blocker for desktop Chromium 145+ (Chrome, Edge, Brave, Vivaldi, Opera). It works offline out of the box with **28 built-in filter lists** (639K+ domains), **26 opt-in regional & language lists**, **6 optional strict HaGeZi feeds**, **14 UI languages**, and **no developer telemetry or account requirement**.
 
@@ -27,7 +27,7 @@
 
 ## Build & Install
 
-For the prebuilt extension, download the ZIP from [Releases](https://github.com/sneeky1876-cmyk/LumaBlock/releases/latest), extract it to a permanent folder and load the folder containing manifest.json. The historical repository and development output folder keep the name LumaBlock.
+For the prebuilt extension, download the ZIP from [Releases](https://github.com/sneeky1876-cmyk/VeltGuard/releases/latest), extract it to a permanent folder and load the folder containing `manifest.json`. The local development build writes to `dist/LumaBlock`.
 
 For development, use Node 24, npm and Windows tar. Install dependencies with `npm ci` and the test browser with `npx playwright install chromium`. Run `npm test` for unit tests and `npm run e2e` after building for browser tests. [Benchmark instructions](benchmarks/METHOD.md) cover the optional competitor downloads and live visits.
 

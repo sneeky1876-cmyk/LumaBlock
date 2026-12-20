@@ -197,8 +197,9 @@ export async function fetchList(url, maxBytes = 8 * 1024 * 1024, title = 'Filter
   const parsed = new URL(url)
   if (parsed.protocol !== 'https:') throw new Error('Use an HTTPS URL.')
   const h = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '')
-  if (h === 'localhost' || h === '::1' || h === '0.0.0.0' || h.endsWith('.local') || h.endsWith('.internal') ||
-      /^(?:127\.|10\.|192\.168\.|169\.254\.|172\.(?:1[6-9]|2\d|3[01])\.)/.test(h)) {
+  if (h === 'localhost' || h === '::1' || h === '::' || h === '0.0.0.0' || h.endsWith('.local') || h.endsWith('.internal') ||
+      /^(?:0\.|127\.|10\.|192\.168\.|169\.254\.|172\.(?:1[6-9]|2\d|3[01])\.|100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.)/.test(h) ||
+      /^(?:fe[89ab][0-9a-f]:|f[cd][0-9a-f]{2}:|::ffff:)/i.test(h)) {
     throw new Error('Private or local network URLs are not allowed.')
   }
   const response = await fetch(parsed.href, {

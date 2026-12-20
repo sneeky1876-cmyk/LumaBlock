@@ -1,0 +1,346 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>VeltGuard — Manifest V3 Benchmark Evaluation</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    .win-vg { background: rgba(59, 108, 212, 0.34); }
+    .win-other { background: rgba(148, 163, 184, 0.16); }
+    .plot-tooltip { pointer-events: none; transition: opacity 120ms ease; }
+    svg text { font-family: ui-sans-serif, system-ui, -apple-system, sans-serif; }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased min-h-full">
+  <div class="max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-8">
+    <!-- Header + System Provenance -->
+    <header class="space-y-4 border-b border-[var(--border)] pb-5">
+      <div class="flex flex-wrap items-end justify-between gap-4">
+        <div class="space-y-1">
+          <div class="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[var(--primary)]">
+            <span>Manifest V3 Evaluation</span>
+            <span class="opacity-40">•</span>
+            <span>192 Automated Checks</span>
+            <span class="opacity-40">•</span>
+            <span>20 Measured Runs</span>
+          </div>
+          <h1 class="text-2xl sm:text-3xl font-bold tracking-tight">VeltGuard Performance &amp; Protection Benchmarks</h1>
+          <p class="text-sm text-[var(--muted-foreground)] max-w-2xl">
+            Controlled Chromium Manifest V3 evaluation comparing VeltGuard v1.0.0 (final store package) against leading content blockers under default out-of-the-box configurations across network filtering, cosmetic hiding, privacy hardening, and runtime efficiency.
+          </p>
+        </div>
+        <div class="flex flex-wrap gap-2 text-xs">
+          <span class="px-2.5 py-1 rounded-md bg-[var(--card)] border border-[var(--border)] font-mono">Protection: 98.9%</span>
+          <span class="px-2.5 py-1 rounded-md bg-[var(--card)] border border-[var(--border)] font-mono">CPU: 0.40 ms avg (0.00 med)</span>
+          <span class="px-2.5 py-1 rounded-md bg-[var(--card)] border border-[var(--border)] font-mono">Load: 279.2 ms</span>
+          <span class="px-2.5 py-1 rounded-md bg-[var(--card)] border border-[var(--border)] font-mono">Package: 5.33 MiB</span>
+        </div>
+      </div>
+
+      <!-- Test Environment Strip -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2 text-xs rounded-lg bg-[var(--card)] border border-[var(--border)] p-3">
+        <div><span class="text-[var(--muted-foreground)] block">Operating System</span><strong class="font-mono">Windows 11 (Build 26300, x64)</strong></div>
+        <div><span class="text-[var(--muted-foreground)] block">Processor</span><strong class="font-mono">AMD Ryzen 7 9800X3D (16T)</strong></div>
+        <div><span class="text-[var(--muted-foreground)] block">System Memory</span><strong class="font-mono">31.1 GiB RAM</strong></div>
+        <div><span class="text-[var(--muted-foreground)] block">Browser Engine</span><strong class="font-mono">Chromium 161.0.8219.4</strong></div>
+        <div><span class="text-[var(--muted-foreground)] block">Test Harness</span><strong class="font-mono">Playwright · Node v24.18.0</strong></div>
+      </div>
+    </header>
+
+    <!-- 13-Row Benchmark Matrix Table -->
+    <section class="space-y-3">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <h2 class="text-lg font-semibold tracking-tight">Benchmark Matrix — Default Configurations</h2>
+        <div class="flex items-center gap-4 text-xs text-[var(--muted-foreground)]">
+          <span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded-sm win-vg inline-block"></span> VeltGuard Leading</span>
+          <span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded-sm win-other inline-block"></span> Competitor Leading</span>
+        </div>
+      </div>
+
+      <div class="rounded-xl bg-[var(--card)] border border-[var(--border)] overflow-x-auto">
+        <table class="w-full text-left border-collapse min-w-[780px]">
+          <thead>
+            <tr class="border-b border-[var(--border)] text-xs font-semibold text-[var(--muted-foreground)]">
+              <th class="py-3.5 px-4 w-[28%]">Benchmark</th>
+              <th class="py-3.5 px-4">VeltGuard v1.0.0</th>
+              <th class="py-3.5 px-4">uBlock Origin Lite</th>
+              <th class="py-3.5 px-4">Ghostery</th>
+              <th class="py-3.5 px-4">AdGuard MV3</th>
+              <th class="py-3.5 px-4">DuckDuckGo Privacy</th>
+            </tr>
+          </thead>
+          <tbody id="matrix-body" class="divide-y divide-[var(--border)] text-sm"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Single Flagship Pareto Plot -->
+    <section class="space-y-3">
+      <div>
+        <h2 class="text-lg font-semibold tracking-tight">Protection Efficiency Frontier</h2>
+        <p class="text-xs text-[var(--muted-foreground)]">
+          Composite protection score across 192 checks versus background Service Worker memory usage (log scale). Upper-left indicates higher protection at lower memory cost.
+        </p>
+      </div>
+
+      <div class="rounded-xl bg-[var(--card)] border border-[var(--border)] p-4 sm:p-6 relative">
+        <div class="flex flex-wrap items-center justify-between gap-3 mb-5">
+          <div class="space-y-2">
+            <h3 class="text-base font-semibold">Composite Protection Score vs. Background Memory</h3>
+            <div id="plot-legend" class="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-[var(--muted-foreground)]"></div>
+          </div>
+          <div class="flex items-center gap-2">
+            <button id="download-png" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-[var(--border)] hover:bg-[var(--accent)] text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition" title="Download high-resolution 2× PNG">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+              PNG
+            </button>
+            <button id="download-svg" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-[var(--border)] hover:bg-[var(--accent)] text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition" title="Download vector SVG">
+              SVG
+            </button>
+          </div>
+        </div>
+
+        <div class="w-full overflow-x-auto">
+          <svg id="pareto-svg" viewBox="0 0 860 440" class="w-full max-w-[860px] mx-auto block select-none"></svg>
+        </div>
+        <div id="tooltip" class="plot-tooltip opacity-0 fixed z-50 px-3 py-2 rounded-lg bg-[var(--background)] border border-[var(--border)] shadow-lg text-xs max-w-[265px]"></div>
+      </div>
+    </section>
+
+    <!-- Methodology & Disclosure -->
+    <section class="rounded-xl bg-[var(--card)] border border-[var(--border)] p-4 sm:p-5 space-y-2 text-xs text-[var(--muted-foreground)] leading-relaxed">
+      <h3 class="text-sm font-semibold text-[var(--foreground)]">Methodology &amp; Test Conditions</h3>
+      <ul class="list-disc pl-5 space-y-1">
+        <li><strong>Test environment (2026-12-20):</strong> Evaluated locally on <code>Windows 11 (Build 26300, x64)</code>, <code>AMD Ryzen 7 9800X3D (16 threads)</code>, <code>31.1 GiB RAM</code>, <code>Chromium 161.0.8219.4</code>, and <code>Node.js v24.18.0</code> in isolated Playwright browser profiles.</li>
+        <li><strong>Control baseline (No Blocker):</strong> Pre-filtered for HSTS-clean determinism—verified at <code>0.0%</code> blocking across all 172 protection checks (<code>0/50</code> ads, <code>0/50</code> trackers, <code>0/20</code> threats, <code>0/15</code> paths, <code>0/20</code> cosmetics, <code>0/12</code> privacy, <code>0/5</code> stealth), <code>100%</code> browsing integrity (<code>20/20</code>), <code>280.1 ± 5.3 ms</code> page load, and <code>0.28 ms</code> avg / <code>0.19 ms</code> med main-thread task CPU.</li>
+        <li><strong>Extension versions (default out-of-the-box settings):</strong> <code>VeltGuard v1.0.0</code> store package (Standard: <code>0.40 ms</code> avg / <code>0.00 ms</code> med CPU · Minimal: <code>0.46 ms</code> avg / <code>0.00 ms</code> med CPU · Strict: <code>0.47 ms</code> avg / <code>0.02 ms</code> med CPU), <code>uBlock Origin Lite v2026.1218.1630</code> (default Basic DNR-only mode; Optimal/Complete modes require manual host-permission opt-in), <code>Ghostery v10.6.18</code>, <code>AdGuard MV3 v5.6.3.12</code> (default filter set; Tracking Protection disabled by default), and <code>DuckDuckGo Privacy v2026.12.4</code> (HTTPS tracker &amp; GPC focus).</li>
+        <li><strong>Composite weighting:</strong> 25% Display &amp; Video Ads (50) + 25% Trackers &amp; Telemetry (50) + 12% Cryptominers &amp; Threats (20) + 10% CNAME &amp; Ad Paths (15) + 12% Cosmetics &amp; Cookie Banners (20) + 10% Privacy Hardening (12) + 6% Pop-ups, Interstitials &amp; Stealth (5). Performance metrics reflect 20 warmed-up runs per extension.</li>
+      </ul>
+    </section>
+  </div>
+
+  <script>
+    const DATA = {
+      vgMin: { id: 'vgMin', name: 'VeltGuard (Minimal)', overall: 85.9, ads: [48,50], trackers: [50,50], threats: [19,20], paths: [15,15], cosmetics: [12,20], privacy: [10,12], stealth: [0,5], integrity: 100, avgCpu: 0.46, medCpu: 0.00, cpuStd: 0.96, load: 280.2, loadStd: 1.4, pageHeap: 9.53, swRam: 1.00, startup: 298, zip: 5.33, unpacked: 6.14, files: 94 },
+      vgStd: { id: 'vgStd', name: 'VeltGuard v1.0.0', overall: 98.9, ads: [49,50], trackers: [50,50], threats: [19,20], paths: [15,15], cosmetics: [20,20], privacy: [12,12], stealth: [5,5], integrity: 100, avgCpu: 0.40, medCpu: 0.00, cpuStd: 0.78, load: 279.2, loadStd: 0.8, pageHeap: 11.85, swRam: 1.06, startup: 290, zip: 5.33, unpacked: 6.14, files: 94 },
+      ubol:  { id: 'ubol',  name: 'uBlock Origin Lite', overall: 58.8, ads: [47,50], trackers: [38,50], threats: [13,20], paths: [4,15], cosmetics: [0,20], privacy: [7,12], stealth: [0,5], integrity: 100, avgCpu: 0.36, medCpu: 0.00, cpuStd: 0.70, load: 279.9, loadStd: 1.3, pageHeap: 11.75, swRam: 0.98, startup: 735, zip: 8.98, unpacked: 32.45, files: 939 },
+      ghost: { id: 'ghost', name: 'Ghostery', overall: 62.7, ads: [48,50], trackers: [39,50], threats: [14,20], paths: [4,15], cosmetics: [1,20], privacy: [9,12], stealth: [0,5], integrity: 100, avgCpu: 0.58, medCpu: 0.15, cpuStd: 0.80, load: 294.7, loadStd: 6.6, pageHeap: 32.40, swRam: 11.63, startup: 878, zip: 8.04, unpacked: 31.67, files: 1380 },
+      adg:   { id: 'adg',   name: 'AdGuard MV3', overall: 28.9, ads: [34,50], trackers: [1,50], threats: [11,20], paths: [0,15], cosmetics: [6,20], privacy: [0,12], stealth: [1,5], integrity: 100, avgCpu: 0.71, medCpu: 0.18, cpuStd: 1.58, load: 295.6, loadStd: 0.9, pageHeap: 12.86, swRam: 147.65, startup: 1941, zip: 30.25, unpacked: 148.14, files: 270 },
+      ddg:   { id: 'ddg',   name: 'DuckDuckGo Privacy', overall: 6.1, ads: [1,50], trackers: [0,50], threats: [0,20], paths: [0,15], cosmetics: [1,20], privacy: [6,12], stealth: [0,5], integrity: 100, avgCpu: 0.64, medCpu: 0.00, cpuStd: 0.85, load: 295.7, loadStd: 1.1, pageHeap: 34.87, swRam: 5.96, startup: 499, zip: 6.02, unpacked: 19.36, files: 362 }
+    };
+
+    const COLS = [DATA.vgStd, DATA.ubol, DATA.ghost, DATA.adg, DATA.ddg];
+    const pct = ([n, d]) => (n / d * 100).toFixed(1) + '%';
+
+    const ROWS = [
+      { title: 'Composite Protection Index', sub: '192-check weighted evaluation', cells: COLS.map(c => ({ main: c.overall.toFixed(1) + '%', sub: c.zip.toFixed(2) + ' MiB package' })), winners: [0] },
+      { title: 'Display & Video Ad Networks', sub: '50 advertising domains', cells: COLS.map(c => ({ main: pct(c.ads), sub: c.ads[0] + '/50 blocked' })), winners: [0] },
+      { title: 'Trackers & Session Replay', sub: '50 analytics & telemetry hosts', cells: COLS.map(c => ({ main: pct(c.trackers), sub: c.trackers[0] + '/50 blocked' })), winners: [0] },
+      { title: 'Cryptominers & Threat Hosts', sub: '20 miner & malvertising domains', cells: COLS.map(c => ({ main: pct(c.threats), sub: c.threats[0] + '/20 blocked' })), winners: [0] },
+      { title: 'CNAME & Ad-Script Paths', sub: '15 first-party & path probes', cells: COLS.map(c => ({ main: pct(c.paths), sub: c.paths[0] + '/15 blocked' })), winners: [0] },
+      { title: 'Cosmetic Ads & Cookie Banners', sub: '20 DOM ad & consent overlays', cells: COLS.map(c => ({ main: pct(c.cosmetics), sub: c.cosmetics[0] + '/20 hidden' })), winners: [0] },
+      { title: 'Privacy & Header Hardening', sub: 'GPC, 7 tracking params, Referer, beacons', cells: COLS.map(c => ({ main: pct(c.privacy), sub: c.privacy[0] + '/12 passed' })), winners: [0] },
+      { title: 'Pop-ups, Interstitials & Stealth', sub: '5 interruption & anti-adblock checks', cells: COLS.map(c => ({ main: pct(c.stealth), sub: c.stealth[0] + '/5 passed' })), winners: [0] },
+      { title: 'Browsing Integrity', sub: '20 legitimate assets & content blocks', cells: COLS.map(c => ({ main: c.integrity + '%', sub: '0 false positives' })), winners: [0, 1, 2, 3, 4] },
+      { title: 'Page Load Time', sub: '32-script publisher page · 20 runs', cells: COLS.map(c => ({ main: c.load.toFixed(1) + ' ms', sub: '±' + c.loadStd.toFixed(1) + ' ms · ' + c.pageHeap.toFixed(2) + ' MiB heap' })), winners: [0] },
+      { title: 'Main-Thread Task CPU', sub: 'Average CDP TaskDuration · 20 runs', cells: COLS.map(c => ({ main: c.avgCpu.toFixed(2) + ' ms', sub: c.medCpu.toFixed(2) + ' ms median · ±' + c.cpuStd.toFixed(2) + ' ms' })), winners: [1] },
+      { title: 'Background Memory & Startup', sub: 'Service Worker JS heap & cold boot', cells: COLS.map(c => ({ main: c.swRam.toFixed(2) + ' MiB', sub: c.startup + ' ms cold startup' })), winners: [1] },
+      { title: 'Package & Disk Footprint', sub: 'Store archive & unpacked install size', cells: COLS.map(c => ({ main: c.zip.toFixed(2) + ' MiB', sub: c.unpacked.toFixed(2) + ' MiB · ' + c.files + ' files' })), winners: [0] }
+    ];
+
+    const tbody = document.getElementById('matrix-body');
+    for (const row of ROWS) {
+      const tr = document.createElement('tr');
+      const td0 = document.createElement('td');
+      td0.className = 'py-3 px-4 align-top';
+      td0.innerHTML = `<div class="font-semibold text-[var(--foreground)]">${row.title}</div><div class="text-xs italic text-[var(--muted-foreground)] mt-0.5">${row.sub}</div>`;
+      tr.appendChild(td0);
+      row.cells.forEach((cell, idx) => {
+        const td = document.createElement('td');
+        const isWinner = row.winners.includes(idx);
+        const cls = isWinner ? (idx === 0 ? 'win-vg' : 'win-other') : '';
+        td.className = `py-3 px-4 align-top font-mono tabular-nums ${cls}`;
+        td.innerHTML = `<div class="${isWinner ? 'font-bold text-[var(--foreground)]' : 'font-medium'}">${cell.main}</div><div class="text-xs italic text-[var(--muted-foreground)] mt-0.5">${cell.sub}</div>`;
+        tr.appendChild(td);
+      });
+      tbody.appendChild(tr);
+    }
+
+    // --- Flagship Pareto Frontier Plot ---
+    const SERIES = [
+      { id: 'vg', label: 'VeltGuard v1.0.0 (Minimal → Standard)', shape: 'star', color: '#60a5fa', points: [DATA.vgMin, DATA.vgStd] },
+      { id: 'ubol', label: 'uBlock Origin Lite', shape: 'square', color: '#94a3b8', points: [DATA.ubol] },
+      { id: 'ghost', label: 'Ghostery', shape: 'cross', color: '#a78bfa', points: [DATA.ghost] },
+      { id: 'adg', label: 'AdGuard MV3', shape: 'triangle', color: '#f59e0b', points: [DATA.adg] },
+      { id: 'ddg', label: 'DuckDuckGo Privacy', shape: 'diamond', color: '#fb7185', points: [DATA.ddg] }
+    ];
+
+    function markerPath(shape, cx, cy, r = 7) {
+      if (shape === 'star') {
+        const pts = [];
+        for (let i = 0; i < 10; i++) {
+          const ang = -Math.PI / 2 + i * Math.PI / 5;
+          const rad = i % 2 === 0 ? r * 1.25 : r * 0.52;
+          pts.push(`${(cx + Math.cos(ang) * rad).toFixed(1)},${(cy + Math.sin(ang) * rad).toFixed(1)}`);
+        }
+        return `<polygon points="${pts.join(' ')}" />`;
+      }
+      if (shape === 'square') {
+        const s = r * 1.45;
+        return `<rect x="${(cx - s/2).toFixed(1)}" y="${(cy - s/2).toFixed(1)}" width="${s.toFixed(1)}" height="${s.toFixed(1)}" rx="1.5" />`;
+      }
+      if (shape === 'triangle') {
+        return `<polygon points="${cx},${(cy - r*1.15).toFixed(1)} ${(cx - r*1.1).toFixed(1)},${(cy + r*0.9).toFixed(1)} ${(cx + r*1.1).toFixed(1)},${(cy + r*0.9).toFixed(1)}" />`;
+      }
+      if (shape === 'diamond') {
+        return `<polygon points="${cx},${(cy - r*1.15).toFixed(1)} ${(cx + r*1.1).toFixed(1)},${cy} ${cx},${(cy + r*1.15).toFixed(1)} ${(cx - r*1.1).toFixed(1)},${cy}" />`;
+      }
+      const t = r * 0.38, l = r * 1.1;
+      return `<path d="M${cx-t},${cy-l} h${2*t} v${l-t} h${l-t} v${2*t} h-${l-t} v${l-t} h-${2*t} v-${l-t} h-${l-t} v-${2*t} h${l-t} z" />`;
+    }
+
+    document.getElementById('plot-legend').innerHTML = SERIES.map(s => `
+      <span class="inline-flex items-center gap-1.5">
+        <svg width="14" height="14" viewBox="0 0 20 20" fill="${s.color}">${markerPath(s.shape, 10, 10, 6)}</svg>
+        <span>${s.label}</span>
+      </span>
+    `).join('');
+
+    const svg = document.getElementById('pareto-svg');
+    const tooltip = document.getElementById('tooltip');
+
+    const W = 860, H = 440;
+    const pad = { top: 30, right: 48, bottom: 60, left: 72 };
+    const pw = W - pad.left - pad.right;
+    const ph = H - pad.top - pad.bottom;
+
+    const xTicks = [0.7, 1, 2, 5, 15, 50, 180];
+    const xMin = Math.log10(xTicks[0]);
+    const xMax = Math.log10(xTicks[xTicks.length - 1]);
+    const yMin = 0, yMax = 106;
+
+    const sx = v => pad.left + ((Math.log10(Math.max(v, xTicks[0])) - xMin) / (xMax - xMin)) * pw;
+    const sy = v => pad.top + ph - ((v - yMin) / (yMax - yMin)) * ph;
+
+    const LABELS = {
+      vgStd: [15, 4, 'start', 'VeltGuard v1.0.0 (98.9% · 1.06 MiB)'],
+      vgMin: [15, 4, 'start', 'VeltGuard Minimal (85.9% · 1.00 MiB)'],
+      ubol:  [15, 4, 'start', 'uBlock Origin Lite (58.8% · 0.98 MiB)'],
+      ghost: [0, -16, 'middle', 'Ghostery (62.7% · 11.63 MiB)'],
+      adg:   [-15, 4, 'end', 'AdGuard MV3 (28.9% · 147.7 MiB)'],
+      ddg:   [15, 4, 'start', 'DuckDuckGo Privacy (6.1% · 5.96 MiB)']
+    };
+
+    const yTicks = [0, 20, 40, 60, 80, 100];
+    const gridLines = yTicks.map(y =>
+      `<line x1="${pad.left}" y1="${sy(y).toFixed(1)}" x2="${W - pad.right}" y2="${sy(y).toFixed(1)}" stroke="currentColor" stroke-opacity="0.09" stroke-dasharray="3 4" />`
+    ).join('');
+
+    const yAxisTicks = yTicks.map(y => `
+      <line x1="${pad.left - 5}" y1="${sy(y).toFixed(1)}" x2="${pad.left}" y2="${sy(y).toFixed(1)}" stroke="currentColor" stroke-opacity="0.45" />
+      <text x="${pad.left - 10}" y="${(sy(y) + 4).toFixed(1)}" text-anchor="end" fill="currentColor" fill-opacity="0.72" font-size="12">${y}%</text>
+    `).join('');
+
+    const xAxisTicks = xTicks.map(x => `
+      <line x1="${sx(x).toFixed(1)}" y1="${H - pad.bottom}" x2="${sx(x).toFixed(1)}" y2="${H - pad.bottom + 5}" stroke="currentColor" stroke-opacity="0.45" />
+      <text x="${sx(x).toFixed(1)}" y="${H - pad.bottom + 22}" text-anchor="middle" fill="currentColor" fill-opacity="0.72" font-size="12">${x} MiB</text>
+    `).join('');
+
+    const vgPts = SERIES[0].points.map(p => ({ x: sx(p.swRam), y: sy(p.overall) }));
+    const vgLine = `<polyline fill="none" stroke="#60a5fa" stroke-width="2.2" points="${vgPts.map(pt => `${pt.x.toFixed(1)},${pt.y.toFixed(1)}`).join(' ')}" />`;
+
+    let markers = '';
+    SERIES.forEach((s, si) => {
+      s.points.forEach(p => {
+        const cx = sx(p.swRam);
+        const cy = sy(p.overall);
+        const [dx, dy, anchor, text] = LABELS[p.id];
+        markers += `
+          <g class="pt-node cursor-pointer" data-name="${p.name}" data-overall="${p.overall}" data-ads="${p.ads[0]}/${p.ads[1]}" data-tr="${p.trackers[0]}/${p.trackers[1]}" data-thr="${p.threats[0]}/${p.threats[1]}" data-cos="${p.cosmetics[0]}/${p.cosmetics[1]}" data-prv="${p.privacy[0]}/${p.privacy[1]}" data-cpu="${p.avgCpu}" data-load="${p.load}" data-ram="${p.swRam}" data-zip="${p.zip}" data-start="${p.startup}">
+            <circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="16" fill="transparent" />
+            <g fill="${s.color}">${markerPath(s.shape, cx, cy, si === 0 ? 7.5 : 6.5)}</g>
+            <text x="${(cx + dx).toFixed(1)}" y="${(cy + dy).toFixed(1)}" text-anchor="${anchor}" fill="currentColor" fill-opacity="${p.id === 'vgStd' ? '0.98' : '0.84'}" font-size="12" font-weight="${p.id === 'vgStd' ? '700' : '500'}">${text}</text>
+          </g>
+        `;
+      });
+    });
+
+    svg.innerHTML = `
+      ${gridLines}
+      <line x1="${pad.left}" y1="${pad.top}" x2="${pad.left}" y2="${H - pad.bottom}" stroke="currentColor" stroke-opacity="0.55" />
+      <line x1="${pad.left}" y1="${H - pad.bottom}" x2="${W - pad.right}" y2="${H - pad.bottom}" stroke="currentColor" stroke-opacity="0.55" />
+      ${yAxisTicks}
+      ${xAxisTicks}
+      <text x="18" y="${(pad.top + ph / 2).toFixed(1)}" text-anchor="middle" transform="rotate(-90 18 ${(pad.top + ph / 2).toFixed(1)})" fill="currentColor" fill-opacity="0.85" font-size="13" font-weight="600">Composite Protection Score (%)</text>
+      <text x="${(pad.left + pw / 2).toFixed(1)}" y="${H - 12}" text-anchor="middle" fill="currentColor" fill-opacity="0.85" font-size="13" font-weight="600">Background Service Worker Memory (MiB, log scale)</text>
+      ${vgLine}
+      ${markers}
+    `;
+
+    for (const g of svg.querySelectorAll('.pt-node')) {
+      g.addEventListener('mouseenter', () => {
+        const d = g.dataset;
+        tooltip.innerHTML = `
+          <div class="font-bold text-[var(--foreground)] mb-1">${d.name}</div>
+          <div class="grid grid-cols-2 gap-x-3 gap-y-0.5 font-mono text-[var(--muted-foreground)]">
+            <span>Protection (192):</span><strong class="text-[var(--foreground)] text-right">${d.overall}%</strong>
+            <span>Ads / Trackers:</span><span class="text-right">${d.ads} · ${d.tr}</span>
+            <span>Threats / Cos:</span><span class="text-right">${d.thr} · ${d.cos}</span>
+            <span>Privacy:</span><span class="text-right">${d.prv}</span>
+            <span>CPU avg / Load:</span><span class="text-right">${d.cpu} ms · ${d.load} ms</span>
+            <span>SW RAM / Zip:</span><span class="text-right">${d.ram} MiB · ${d.zip} MiB</span>
+            <span>Cold Startup:</span><span class="text-right">${d.start} ms</span>
+          </div>
+        `;
+        tooltip.style.opacity = '1';
+      });
+      g.addEventListener('mousemove', e => {
+        tooltip.style.left = Math.min(window.innerWidth - 275, e.clientX + 14) + 'px';
+        tooltip.style.top = Math.max(12, e.clientY - 10) + 'px';
+      });
+      g.addEventListener('mouseleave', () => { tooltip.style.opacity = '0'; });
+    }
+
+    function buildExportSvg() {
+      const clone = svg.cloneNode(true);
+      clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+      clone.setAttribute('width', '860');
+      clone.setAttribute('height', '440');
+      const bg = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+      bg.setAttribute('width', '100%');
+      bg.setAttribute('height', '100%');
+      bg.setAttribute('rx', '12');
+      bg.setAttribute('fill', '#0b0f17');
+      clone.insertBefore(bg, clone.firstChild);
+      clone.setAttribute('color', '#e2e8f0');
+      return new XMLSerializer().serializeToString(clone);
+    }
+
+    document.getElementById('download-svg').addEventListener('click', () => {
+      const blob = new Blob([buildExportSvg()], { type: 'image/svg+xml' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a'); a.href = url; a.download = 'veltguard-benchmark-frontier.svg'; a.click();
+      URL.revokeObjectURL(url);
+    });
+
+    document.getElementById('download-png').addEventListener('click', () => {
+      const img = new Image();
+      const url = URL.createObjectURL(new Blob([buildExportSvg()], { type: 'image/svg+xml;charset=utf-8' }));
+      img.onload = () => {
+        const c = document.createElement('canvas');
+        c.width = 1720; c.height = 880;
+        const ctx = c.getContext('2d');
+        ctx.drawImage(img, 0, 0, c.width, c.height);
+        URL.revokeObjectURL(url);
+        c.toBlob(blob => {
+          const pUrl = URL.createObjectURL(blob);
+          const a = document.createElement('a'); a.href = pUrl; a.download = 'veltguard-benchmark-frontier-2x.png'; a.click();
+          URL.revokeObjectURL(pUrl);
+        }, 'image/png');
+      };
+      img.src = url;
+    });
+  </script>
+</body>
+</html>

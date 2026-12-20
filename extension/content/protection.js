@@ -448,6 +448,7 @@
   document.addEventListener('DOMContentLoaded', () => runDomScriptlets(activeDomItems), {once:true});
 
   let lastMainScriptlets = '[]';
+  let unlockScheduled = false;
   function apply(settings = {}, tempAllow = [], cosmeticRules = {}, listCosmetics = {}, listProcedural = {}, listScriptlets = {}, bundledCosmetics = {}) {
     const now = Date.now();
     const exemptList = [...(settings.allowlist ?? []), ...tempAllow.filter(e => e && e.until > now).map(e => e.host)];
@@ -514,7 +515,6 @@
     wantSite = !!nextCss;
     syncSheets();
     syncProcedural(enabled && isTop ? matchedRules(listProcedural, host) : []);
-    let unlockScheduled = false;
     if (wantAnnoyances && isTop && !unlockScheduled) {
       unlockScheduled = true;
       const scheduleUnlock = () => {

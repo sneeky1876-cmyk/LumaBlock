@@ -42,7 +42,7 @@ VeltGuard requests only the permissions required for its advertised ad-blocking,
 VeltGuard contains no third-party advertising SDKs, crash reporters, or analytics trackers, and does not knowingly collect information from anyone, including children under 13/16.
 
 ### 6. Changes & Contact
-Updates to this policy will be published in the project repository alongside the extension release. For privacy inquiries or data-protection questions, contact the maintainer via the [public issue tracker](https://github.com/sneeky1876-cmyk/LumaBlock/issues) without posting sensitive data or contact email listed on the Chrome Web Store / Edge Add-ons listing.
+Updates to this policy will be published in the project repository alongside the extension release. For privacy inquiries or data-protection questions, contact the maintainer via the [public issue tracker](https://github.com/sneeky1876-cmyk/VeltGuard/issues) without posting sensitive data or contact email listed on the Chrome Web Store / Edge Add-ons listing.
 
 ---
 
@@ -71,4 +71,4 @@ Netzwerkdienste können Ihre IP-Adresse und Verbindungsdaten sehen.
 Sie können Protokolle löschen, die Protokollierung einschränken und optionale Dienste deaktivieren.
 
 ### 5. Kontakt & Änderungen
-Änderungen dieser Datenschutzerklärung werden im offiziellen Projekt-Repository sowie im jeweiligen Browser-Store veröffentlicht. Bei Fragen zum Datenschutz erreichen Sie den Entwickler über die im Chrome Web Store / Microsoft Edge Add-ons angegebene Kontaktadresse bzw. das [öffentliche Projekt-Repository](https://github.com/sneeky1876-cmyk/LumaBlock/issues) (bitte keine vertraulichen Daten posten).
+Änderungen dieser Datenschutzerklärung werden im offiziellen Projekt-Repository sowie im jeweiligen Browser-Store veröffentlicht. Bei Fragen zum Datenschutz erreichen Sie den Entwickler über die im Chrome Web Store / Microsoft Edge Add-ons angegebene Kontaktadresse bzw. das [öffentliche Projekt-Repository](https://github.com/sneeky1876-cmyk/VeltGuard/issues) (bitte keine vertraulichen Daten posten).

@@ -106,7 +106,7 @@ try {
   await ui.click('nav [href="#preferences"]')
   const project = ui.locator('.project-links a')
   assert.deepEqual(await project.allTextContents(), ['Benchmarks', 'Datenschutz', 'Nutzungsbedingungen', 'GitHub'])
-  const base = 'https://github.com/sneeky1876-cmyk/LumaBlock'
+  const base = 'https://github.com/sneeky1876-cmyk/VeltGuard'
   assert.deepEqual(await project.evaluateAll(as=>as.map(a=>a.href)), ['/tree/main/benchmarks','/blob/main/PRIVACY.md','/blob/main/TERMS.md',''].map(path=>base+path))
   for(const hash of ['overview','protection','security','filter-lists','picked','advanced','logger','preferences']){
     await ui.evaluate(hash=>location.hash=hash,hash)

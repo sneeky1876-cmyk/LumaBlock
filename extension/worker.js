@@ -888,9 +888,9 @@ async function buildHealth(settings, filters, listInfo) {
   const counts = filters?.counts || {}
   const titles = Object.keys(counts)
   const disabled = new Set(settings?.disabledFilters || [])
-  const optionalLists = (Array.isArray(listInfo) ? listInfo : []).filter(i=>i?.strictId && i.enabled)
+  const optionalLists = (Array.isArray(listInfo) ? listInfo : []).filter(i => (i?.strictId || i?.regionalId) && i.enabled)
   const activeLists = titles.filter(t => !disabled.has(t)).length
-  const customLists = Array.isArray(listInfo) ? listInfo.filter(i => i?.kind === 'list' && i.enabled && !i.strictId).length : 0
+  const customLists = Array.isArray(listInfo) ? listInfo.filter(i => i?.kind === 'list' && i.enabled && !i.strictId && !i.regionalId).length : 0
   const totalDomains = (filters?.ads || 0) + (filters?.trackers || 0) + (filters?.extended || 0) +
     (filters?.scams || 0) + (filters?.annoyances || 0)
   const storageBytes = await local.getBytesInUse(null).catch(() => 0)

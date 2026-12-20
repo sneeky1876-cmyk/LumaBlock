@@ -21,6 +21,7 @@
   let channel = '';
   let pendingBlocked = 0;
   let gesture;
+  const noWindowOpenNeedles = [];
 
   function newContext(target) {
     return !['_self', '_parent', '_top', '_unfencedtop'].includes(String(target).toLowerCase());
@@ -120,6 +121,10 @@
   }
 
   function open(url, target, features) {
+    if (noWindowOpenNeedles.length) {
+      const href = String(url || '');
+      if (noWindowOpenNeedles.some(n => !n || href.includes(n))) return null;
+    }
     if (mode !== 'off' && newContext(target) && !allowed(url)) return deny();
     return call(original, this, arguments);
   }
@@ -189,7 +194,7 @@
         if (mode === 'strict') listen(type, capture, true);
         else window.removeEventListener(type, capture, true);
       }
-      if (mode !== 'off') {
+      if (mode !== 'off' || noWindowOpenNeedles.length) {
         if (window.open !== open) window.open = open;
       } else {
         if (window.open === open) window.open = original;
@@ -350,7 +355,6 @@
     const jsonPrunePaths = [];
     const noFetchNeedles = [];
     const noXhrNeedles = [];
-    const noWindowOpenNeedles = [];
     let jsonHookInstalled = false;
     let fetchHookInstalled = false;
     let xhrHookInstalled = false;
@@ -361,7 +365,7 @@
         const parts = path.split('.');
         let cur = obj;
         for (let i = 0; i < parts.length - 1; i++) {
-          if (!cur || typeof cur !== 'object') { cur = null; break; }
+          if (!cur || typeof cur !== 'object' || !Object.hasOwn(cur, parts[i])) { cur = null; break; }
           cur = cur[parts[i]];
         }
         if (cur && typeof cur === 'object' && Object.hasOwn(cur, parts[parts.length - 1])) {
@@ -440,16 +444,10 @@
     function installNowoifHook() {
       if (nowoifHookInstalled) return;
       nowoifHookInstalled = true;
-      const prevOpen = window.open;
-      function wrappedOpen(url) {
-        const href = String(url || '');
-        if (noWindowOpenNeedles.some(n => !n || href.includes(n))) return null;
-        return call(prevOpen, this, arguments);
-      }
-      window.open = wrappedOpen;
+      if (window.open !== open) window.open = open;
       undoScriptlets.push(() => {
-        if (window.open === wrappedOpen) window.open = prevOpen;
         nowoifHookInstalled = false;
+        if (mode === 'off' && window.open === open) window.open = original;
       });
     }
     listen(channel + ':scriptlets', ({detail}) => {
