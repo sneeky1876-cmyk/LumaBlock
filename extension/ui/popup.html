@@ -14,8 +14,9 @@
   <button id="options" data-icon="settings" title="Open settings" aria-label="Open settings"></button>
 </header>
 <main>
-    <section class="hero row">
-      <svg id="waves" viewBox="0 0 640 160" preserveAspectRatio="none" aria-hidden="true"></svg>
+    <section class="hero">
+      <svg id="waves" viewBox="0 0 480 160" preserveAspectRatio="xMidYMid slice" aria-hidden="true"></svg>
+      <span class="status-mark" data-icon="shield"></span>
       <div>
         <div class="eyebrow">Global protection</div>
         <div id="status">Connecting…</div>
@@ -33,7 +34,7 @@
       </div>
       <div class="site-actions">
         <button id="temp-pause" class="secondary small-btn" disabled>Pause 15m</button>
-        <button id="pick" class="secondary small-btn" disabled>Pick element</button>
+        <button id="pick" data-icon="pick" class="secondary small-btn" disabled>Pick element</button>
       </div>
     </section>
     <section class="card" id="log-card" hidden>

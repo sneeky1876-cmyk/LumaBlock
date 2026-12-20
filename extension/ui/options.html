@@ -11,25 +11,30 @@
 </head>
 <body class="options">
 <header>
-  <div class="wrap row">
-    <div class="brand"><img src="logo.svg" width="26" alt="">LumaBlock</div>
-    <nav>
-      <a href="#overview" data-icon="home">Overview</a>
-      <a href="#protection" data-icon="shield">Protection</a>
-      <a href="#security" data-icon="lock">Security</a>
-      <a href="#filter-lists" data-icon="list">Filters</a>
-      <a href="#rules" data-icon="globe">Site rules</a>
-      <a href="#logger" data-icon="activity">Logger</a>
-      <a href="#imports" data-icon="upload">Imports</a>
-      <a href="#preferences" data-icon="settings">Preferences</a>
-    </nav>
-  </div>
+  <div class="brand"><img src="logo.svg" width="30" alt="">LumaBlock</div>
+  <button id="menu" data-icon="menu" aria-controls="navigation" aria-expanded="false" aria-label="Toggle navigation"></button>
+  <nav id="navigation" aria-label="Settings">
+    <span>Dashboard</span>
+    <a href="#overview" data-icon="home">Overview</a>
+    <a href="#protection" data-icon="shield">Protection</a>
+    <a href="#security" data-icon="lock">Security</a>
+    <span>Filtering</span>
+    <a href="#filter-lists" data-icon="list">Filter lists</a>
+    <a href="#rules" data-icon="globe">Site rules</a>
+    <a href="#imports" data-icon="upload">Imports</a>
+    <span>Tools</span>
+    <a href="#logger" data-icon="activity">Request log</a>
+    <a href="#advanced" data-icon="sliders">Advanced</a>
+    <a href="#preferences" data-icon="settings">Preferences</a>
+  </nav>
+  <footer id="version"></footer>
 </header>
 <main class="wrap">
   <div id="overview">
     <div class="row heading"><h1>Overview</h1><span class="muted" id="today"></span></div>
-    <section class="hero row">
-      <svg id="waves" viewBox="0 0 640 160" preserveAspectRatio="none" aria-hidden="true"></svg>
+    <section class="hero">
+      <svg id="waves" viewBox="0 0 480 160" preserveAspectRatio="xMidYMid slice" aria-hidden="true"></svg>
+      <span class="status-mark" data-icon="shield"></span>
       <div>
         <div class="eyebrow">Global protection</div>
         <div id="status">Connecting…</div>
@@ -37,10 +42,10 @@
       <button class="switch" role="switch" aria-label="Global protection" data-toggle="enabled" disabled></button>
     </section>
     <div class="kpi-grid" id="kpi-grid" hidden>
-      <div class="kpi-card"><span class="kpi-label">Active Rules</span><strong class="kpi-value" id="kpi-rules">–</strong><span class="kpi-sub">Native MV3 DNR</span></div>
-      <div class="kpi-card"><span class="kpi-label">Domains Guarded</span><strong class="kpi-value" id="kpi-domains">–</strong><span class="kpi-sub" id="kpi-lists">–</span></div>
-      <div class="kpi-card"><span class="kpi-label">Security Layers</span><strong class="kpi-value" id="kpi-security">–</strong><span class="kpi-sub">WebRTC · FP · HTTPS</span></div>
-      <div class="kpi-card"><span class="kpi-label">All-Time Blocked</span><strong class="kpi-value" id="kpi-blocked">–</strong><span class="kpi-sub">Local &amp; private</span></div>
+      <div class="kpi-card"><span class="kpi-label" data-icon="activity">All-time blocks</span><strong class="kpi-value" id="lifetime">–</strong></div>
+      <div class="kpi-card"><span class="kpi-label" data-icon="list">Active rules</span><strong class="kpi-value" id="kpi-rules">–</strong></div>
+      <div class="kpi-card"><span class="kpi-label" data-icon="globe">Listed domains</span><strong class="kpi-value" id="kpi-domains">–</strong></div>
+      <div class="kpi-card"><span class="kpi-label" data-icon="lock">Security layers</span><strong class="kpi-value" id="kpi-security">–</strong></div>
     </div>
     <section class="card activity">
       <div class="plot">
@@ -50,13 +55,14 @@
       </div>
       <div class="breakdown"><h2>By category</h2><div id="legend"></div></div>
     </section>
-    <section class="card row totals">
-      <div><h2>All time</h2><strong id="lifetime"></strong></div>
-      <button class="secondary" id="manage" data-icon="shield">Manage protection</button>
-    </section>
+    <div class="shortcuts">
+      <button id="manage" class="card" data-icon="shield">Manage protection</button>
+      <a class="card" href="#filter-lists" data-icon="list"><span id="kpi-lists">Filter lists</span></a>
+      <a class="card" href="#logger" data-icon="activity">View request log</a>
+    </div>
     <section class="card health-card" id="health-card" hidden>
       <div class="row health-row">
-        <span class="health-label">Engine health</span>
+        <span class="health-label">Engine</span>
         <span class="muted" id="engine-health"></span>
       </div>
     </section>
@@ -67,7 +73,7 @@
       <div class="row presets-row">
         <div>
           <div class="preset-heading"><h2>Protection presets</h2><span class="preset-tag" id="preset-status"></span></div>
-          <span class="muted">Quickly apply a balanced set of protections.</span>
+          <span class="muted">Choose a starting point. Fine-tune individual settings in Advanced.</span>
         </div>
         <div class="preset-group" role="group" aria-label="Protection presets">
           <button class="secondary preset-btn" data-preset="minimal">Minimal</button>
@@ -87,42 +93,6 @@
         <button class="switch" role="switch" aria-label="Trackers" data-toggle="trackers" disabled></button>
       </div>
       <div class="row setting">
-        <div><h3>Strip tracking parameters</h3><span class="muted">Remove UTM, fbclid, gclid and similar tracking tags from URLs.</span></div>
-        <button class="switch" role="switch" aria-label="Strip tracking parameters" data-toggle="stripParams" disabled></button>
-      </div>
-      <div class="row setting">
-        <div><h3>Block tracking beacons</h3><span class="muted">Stop third-party ping and report beacons sent in the background.</span></div>
-        <button class="switch" role="switch" aria-label="Block tracking beacons" data-toggle="beacons" disabled></button>
-      </div>
-      <div class="row setting">
-        <div><h3>Anti-adblock stealth</h3><span class="muted">Serve local stubs for ad/anti-adblock scripts to avoid detection walls.</span></div>
-        <button class="switch" role="switch" aria-label="Anti-adblock stealth" data-toggle="antiAdblock" disabled></button>
-      </div>
-      <div class="row setting">
-        <div><h3>Block heavy widgets</h3><span class="muted">Block third-party chat widgets and social embeds for faster loading.</span></div>
-        <button class="switch" role="switch" aria-label="Block heavy widgets" data-toggle="widgets" disabled></button>
-      </div>
-      <div class="row setting">
-        <div><h3>Block social trackers</h3><span class="muted">Block social media tracking scripts such as the Facebook SDK.</span></div>
-        <button class="switch" role="switch" aria-label="Block social trackers" data-toggle="socialTrackers" disabled></button>
-      </div>
-      <div class="row setting">
-        <div><h3>Global Privacy Control</h3><span class="muted">Send the Sec-GPC header and navigator signal requesting sites not sell or share your data.</span></div>
-        <button class="switch" role="switch" aria-label="Global Privacy Control" data-toggle="gpc" disabled></button>
-      </div>
-      <div class="row setting">
-        <div><h3>Trim third-party referers</h3><span class="muted">Strip the Referer header on third-party scripts, images, beacons, and API requests.</span></div>
-        <button class="switch" role="switch" aria-label="Trim third-party referers" data-toggle="trimReferer" disabled></button>
-      </div>
-      <div class="row setting">
-        <div><h3>Unwrap redirect links</h3><span class="muted">Bypass link trackers from Google, Facebook, and Reddit when clicking outbound links.</span></div>
-        <button class="switch" role="switch" aria-label="Unwrap redirect links" data-toggle="unwrapLinks" disabled></button>
-      </div>
-      <div class="row setting">
-        <div><h3>Scam warnings</h3><span class="muted">Warn before opening a known scam site.</span></div>
-        <button class="switch" role="switch" aria-label="Scam warnings" data-toggle="scams" disabled></button>
-      </div>
-      <div class="row setting">
         <div><h3>Extended protection</h3><span class="muted">Add HaGeZi PRO and oisd big when both ads and trackers are enabled.</span></div>
         <button class="switch" role="switch" aria-label="Extended protection" data-toggle="extended" disabled></button>
       </div>
@@ -132,10 +102,6 @@
       <div class="row setting">
         <div><h3>Pop-ups</h3><span class="muted">Block unsolicited windows and tabs.</span></div>
         <button class="switch" role="switch" aria-label="Pop-ups" data-toggle="popups" disabled></button>
-      </div>
-      <div class="row setting">
-        <div><h3>Strict pop-up blocking</h3><span class="muted">Also block suspicious windows triggered by a click.</span></div>
-        <button class="switch" role="switch" aria-label="Strict pop-up blocking" data-toggle="strictPopups" disabled></button>
       </div>
       <div class="row setting">
         <div><h3>Interstitial ads</h3><span class="muted">Dismiss detected full-page ads that cover the content.</span></div>
@@ -159,7 +125,7 @@
       </div>
     </section>
     <section class="card">
-      <h2>Video</h2>
+      <h2>Streaming</h2>
       <div class="row setting">
         <div><h3>Audio ads <small>Beta</small></h3><span class="muted">Block and mute audio ads on Spotify, SoundCloud, and supported music streamers.</span></div>
         <button class="switch" role="switch" aria-label="Audio ads" data-toggle="audio" disabled></button>
@@ -167,14 +133,6 @@
       <div class="row setting">
         <div><h3>YouTube <small>Beta</small></h3><span class="muted">Skip detected video ads and hide promoted placements.</span></div>
         <button class="switch" role="switch" aria-label="YouTube" data-toggle="youtube" disabled></button>
-      </div>
-      <div class="row setting">
-        <div><h3>Hide YouTube Shorts</h3><span class="muted">Hide Shorts shelves from YouTube home and search feeds.</span></div>
-        <button class="switch" role="switch" aria-label="Hide YouTube Shorts" data-toggle="ytHideShorts" disabled></button>
-      </div>
-      <div class="row setting">
-        <div><h3>Clean YouTube player</h3><span class="muted">Hide end-screen cards, merch shelves, and ticket shelves.</span></div>
-        <button class="switch" role="switch" aria-label="Clean YouTube player" data-toggle="ytClean" disabled></button>
       </div>
       <div class="row setting">
         <div><h3>SponsorBlock <small>Beta</small></h3><span class="muted">Skip sponsored and self-promo segments using the community SponsorBlock API.</span></div>
@@ -232,14 +190,14 @@
         <button class="switch" role="switch" aria-label="WebRTC IP leak protection" data-toggle="webrtc" disabled></button>
       </div>
       <div class="row setting">
-        <div><h3>Disable Chrome Privacy Sandbox ad APIs</h3><span class="muted">Turn off browser Ad Topics, FLEDGE, Ad Measurement, and hyperlink ping auditing.</span></div>
+        <div><h3>Disable Chrome Privacy Sandbox ad APIs</h3><span class="muted">Turn off ad topics, audience selection and ad measurement when available.</span></div>
         <button class="switch" role="switch" aria-label="Disable Chrome Privacy Sandbox ad APIs" data-toggle="privacySandbox" disabled></button>
       </div>
     </section>
     <section class="card">
       <h2>Fingerprinting &amp; privacy hardening</h2>
       <div class="row setting">
-        <div><h3>Anti-fingerprinting shield</h3><span class="muted">Defend Canvas, WebGL, Audio, and Font metrics against browser fingerprinting with zero visual breakage.</span></div>
+        <div><h3>Fingerprint protection</h3><span class="muted">Limit identification through graphics, audio and font measurements. Some sites may render differently.</span></div>
         <button class="switch" role="switch" aria-label="Anti-fingerprinting shield" data-toggle="fingerprint" disabled></button>
       </div>
       <div class="row setting">
@@ -259,8 +217,8 @@
         <button class="switch" role="switch" aria-label="Block tracking beacons" data-toggle="beacons" disabled></button>
       </div>
       <div class="row setting">
-        <div><h3>Anti-adblock stealth</h3><span class="muted">Serve local stubs for ad and anti-adblock scripts to avoid detection walls.</span></div>
-        <button class="switch" role="switch" aria-label="Anti-adblock stealth" data-toggle="antiAdblock" disabled></button>
+        <div><h3>Ad script replacements</h3><span class="muted">Serve local stubs for ad and anti-adblock scripts to avoid detection walls.</span></div>
+        <button class="switch" role="switch" aria-label="Ad script replacements" data-toggle="antiAdblock" disabled></button>
       </div>
       <div class="row setting">
         <div><h3>Block A/B testing &amp; feature-flag SDKs</h3><span class="muted">Block third-party experimentation and feature-flagging telemetry SDKs such as Split and LaunchDarkly.</span></div>
@@ -270,7 +228,7 @@
   </div>
   <div id="filter-lists" hidden>
     <div class="row heading">
-      <h1>Filters</h1>
+      <h1>Filter lists</h1>
       <div class="row">
         <button class="secondary" id="enable-all-filters">Enable all</button>
         <button class="secondary" id="update-filters" data-icon="refresh">Update all</button>
@@ -327,7 +285,7 @@
   </div>
   <div id="logger" hidden>
     <div class="row heading">
-      <h1>Logger</h1>
+      <h1>Request log</h1>
       <div class="row">
         <button class="secondary" id="logger-refresh" data-icon="refresh">Refresh</button>
         <button class="secondary" id="logger-clear">Clear log</button>
@@ -383,6 +341,64 @@
       <p id="script-help" hidden>To run scripts, open Chrome’s Extensions page, choose LumaBlock → Details and turn on <b>Allow User Scripts</b>. Reload the extension and reopen Settings.</p>
     </section>
   </div>
+  <div id="advanced" hidden>
+    <h1>Advanced</h1>
+    <div class="subnav" role="group" aria-label="Advanced tools">
+      <button id="show-controls" aria-pressed="true">Settings</button>
+      <button id="show-editor" aria-pressed="false">My filters</button>
+    </div>
+    <div id="controls">
+      <div class="toolbar">
+        <input type="search" id="advanced-search" aria-label="Search advanced settings" placeholder="Search settings or keys…">
+        <select id="advanced-group" aria-label="Settings category"><option value="">All categories</option></select>
+        <button id="changed-only" class="secondary" aria-pressed="false">Changed only</button>
+      </div>
+      <div class="row control-count"><span id="advanced-count" class="muted" role="status"></span><button id="restore-defaults">Restore defaults</button></div>
+      <div id="advanced-rows"></div>
+      <template id="extra-settings">
+      <div class="row setting">
+        <div><h3>Strip tracking parameters</h3><span class="muted">Remove UTM, fbclid, gclid and similar tracking tags from URLs.</span></div>
+        <button class="switch" role="switch" aria-label="Strip tracking parameters" data-toggle="stripParams" disabled></button>
+      </div>
+      <div class="row setting">
+        <div><h3>Block heavy widgets</h3><span class="muted">Block third-party chat widgets and social embeds for faster loading.</span></div>
+        <button class="switch" role="switch" aria-label="Block heavy widgets" data-toggle="widgets" disabled></button>
+      </div>
+      <div class="row setting">
+        <div><h3>Block social trackers</h3><span class="muted">Block social media tracking scripts such as the Facebook SDK.</span></div>
+        <button class="switch" role="switch" aria-label="Block social trackers" data-toggle="socialTrackers" disabled></button>
+      </div>
+      <div class="row setting">
+        <div><h3>Strict pop-up blocking</h3><span class="muted">Also block suspicious windows triggered by a click.</span></div>
+        <button class="switch" role="switch" aria-label="Strict pop-up blocking" data-toggle="strictPopups" disabled></button>
+      </div>
+      <div class="row setting">
+        <div><h3>Hide YouTube Shorts</h3><span class="muted">Hide Shorts shelves from YouTube home and search feeds.</span></div>
+        <button class="switch" role="switch" aria-label="Hide YouTube Shorts" data-toggle="ytHideShorts" disabled></button>
+      </div>
+      <div class="row setting">
+        <div><h3>Clean YouTube player</h3><span class="muted">Hide end-screen cards, merch shelves, and ticket shelves.</span></div>
+        <button class="switch" role="switch" aria-label="Clean YouTube player" data-toggle="ytClean" disabled></button>
+      </div>
+      </template>
+    </div>
+    <section class="card" id="editor" hidden>
+      <h2>My filters</h2>
+      <p>Enter one rule per line. Applying changes replaces this local list. Leave it empty to clear it.</p>
+      <textarea id="filter-text" aria-label="My filters" spellcheck="false" autocomplete="off" placeholder="! Personal rules&#10;||ads.example.org^&#10;example.org##.sponsored"></textarea>
+      <div class="row editor-footer">
+        <span id="rule-count" class="muted" role="status"></span>
+        <div class="row"><button id="revert-rules" class="secondary" disabled>Revert</button><button id="apply-rules" class="primary" disabled>Apply changes</button></div>
+      </div>
+      <details><summary>Rule examples</summary>
+        <p><code>||ads.example.org^</code> blocks requests to a domain.<br>
+        <code>@@||static.example.org^</code> allows a domain.<br>
+        <code>||cdn.example.org/pixel$third-party</code> blocks a third-party path.<br>
+        <code>example.org##.sponsored</code> hides matching elements on a site.</p>
+        <p>Only supported rules are applied. Path rules share a 200-rule limit with imports. This list stays on this device and is separate from settings backups.</p>
+      </details>
+    </section>
+  </div>
   <div id="preferences" hidden>
     <h1>Preferences</h1>
     <section class="card row">
@@ -409,7 +425,7 @@
     </section>
   </div>
   <p id="hint" hidden>Changes save automatically. Reload open pages to apply all changes.</p>
-  <footer id="version"></footer>
+
 </main>
 <div role="status" id="toast" hidden></div>
 </body>

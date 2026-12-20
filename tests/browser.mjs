@@ -114,7 +114,7 @@ try {
   await until(async()=>!(await state()).settings.extended)
   assert.ok(!(await match(extra)).includes(7))
   await set({extended:true})
-  console.log('PASS nine subscriptions, scoped pixel filters and extended toggle')
+  console.log('PASS 21 subscriptions, scoped pixel filters and extended toggle')
   await ui.click('[href="#rules"]')
   const add = async (key,value)=>{
     const input=ui.locator('form[data-list='+key+'] input')
@@ -201,7 +201,7 @@ try {
   const restored = await context.newPage()
   await restored.goto('http://www.site.test:'+port)
   await restored.bringToFront()
-  assert.equal(await activeBadge(reopened),'0')
+  assert.equal(await activeBadge(reopened),'')
   for(const domain of [ad,tracker,custom]) {
     const blocked = await restored.evaluate(url=>fetch(url).then(()=>false,()=>true),'http://'+domain+':'+port+'/after')
     assert.equal(blocked,true,domain+' after restart')
@@ -211,7 +211,7 @@ try {
   assert.equal(saved.stats.total.custom,1)
   await until(async()=>await activeBadge(reopened)==='3')
   await reopened.evaluate(()=>chrome.runtime.sendMessage({type:'reset'}))
-  assert.equal(await activeBadge(reopened),'0')
+  assert.equal(await activeBadge(reopened),'')
   assert.equal((await reopened.evaluate(()=>chrome.runtime.sendMessage({type:'state'}))).stats.total.custom,0)
   console.log('PASS persistent settings, counters and reset')
 } finally {

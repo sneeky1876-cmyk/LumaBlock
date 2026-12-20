@@ -13,6 +13,11 @@ Chrome 145 introduced [top-frame domain exclusions](https://developer.chrome.com
 
 ## Controls
 
+- **Advanced → Settings** groups 33 switches by purpose. Search names, descriptions and keys, or select **Changed only** to see differences from the extension defaults. **Reset** restores one option. **Restore defaults** resets all 33 switches, including those outside the current search. It preserves global pause, lists, site rules and appearance.
+- **Advanced → My filters** accepts a local multiline list. Review the accepted and skipped counts and click **Apply changes**. **Revert** restores the last saved text. Clear and apply to remove all personal rules. The editor supports domains, hosts entries, basic domain exceptions, third-party filters, some path and resource options, and site-specific CSS selectors. Path rules share a 200-rule budget with imports. This is a subset of uBlock Origin syntax. Unsupported entries are skipped. The editor and imported files are separate from settings backups.
+- **Filter lists** searches and enables individual built-in sources. **Imports** accepts local files and HTTPS subscriptions. Scripts start off. Review the source and choose an exact hostname before enabling a trusted script. Turn on **Allow User Scripts** under the browser's extension details to run scripts. They can read and modify matching pages.
+- **Request log** shows up to 200 recent session entries with category and URL filters. The popup provides a 15-minute pause and an element picker.
+
 - **Streaming** includes [YouTube](docs/youtube.md) startup recovery and [Spotify and SoundCloud](docs/audio.md) web filtering. To prioritize Twitch continuity, turn on **Protection → Allow lower quality during Twitch ads**. Refresh Twitch after changing protection. The bundled [TwitchAdSolutions VAFT](docs/twitch.md) uses the native player for both video and audio.
 
 - **Global protection** pauses all categories and custom blocks. An OFF badge indicates a global pause. Filter downloads have their own switch.
@@ -21,19 +26,22 @@ Chrome 145 introduced [top-frame domain exclusions](https://developer.chrome.com
 - **Site rules** accepts one hostname at a time, up to 2,000 entries per list. Allowlisting `news.example.org` exempts pages visited there. Blocking `ads.example.org` blocks requests to it and its subdomains on protected pages. Direct top-level visits remain available. Wildcards, paths, IPv6 literals and Adblock Plus expressions are unsupported.
 - **Preferences** follows your system or forces light or dark mode. Clearing local statistics preserves preferences and rules. Hover or focus a day to inspect its breakdown.
 
-Strict popup protection, interstitial hiding and scam warnings start enabled. Under **Protection**, switch off strict mode if a legitimate window fails to open. Scam warnings check the HaGeZi Fake list locally before navigation. Trusting a site opens its HTTPS homepage and exempts its subdomains. Remove the exception under **Site rules**.
+Strict popup protection, interstitial hiding and scam warnings start enabled. Under **Advanced**, switch off strict pop-up blocking if a legitimate window fails to open. Scam warnings check the HaGeZi Fake list locally before navigation. Trusting a site opens its HTTPS homepage and exempts its subdomains. Remove the exception under **Site rules**.
 
 ## Privacy and permissions
 
-Twitch protection can request alternate playback directly from Twitch using signed-out or current Twitch session headers. Nine direct HTTPS requests go to easylist.to, filters.adtidy.org, raw.githubusercontent.com and big.oisd.nl daily when enabled, or on demand. These hosts receive the connection IP address. Filter downloads omit credentials and referrers. No page content, browsing history, tab URLs or personal rules are submitted. The browser stores filter data, settings, user-entered domains and aggregate counts locally. Per-tab counters use session storage and span navigations in that tab.
+Twitch protection can request alternate playback directly from Twitch using signed-out or current Twitch session headers. The [21 built-in sources](extension/filters.js) and user subscriptions are fetched over HTTPS. List providers receive the connection IP address. Filter downloads omit credentials and referrers. Optional SponsorBlock queries send a four-character video ID hash prefix to sponsor.ajay.app. User scripts can make their own requests. Filter data, settings, imported files and aggregate counters stay in local storage. Recent request URLs and per-tab counters use browser session storage.
 
 | Capability | Purpose |
 | --- | --- |
 | declarativeNetRequest | Browser-native subresource blocking |
 | declarativeNetRequestFeedback | Match events for unpacked statistics |
-| storage | Settings, filter snapshot and counters |
+| storage and unlimitedStorage | Settings, imported files, filter snapshot and counters |
+| scripting | Element picker |
+| userScripts | User-provided JavaScript on chosen hosts |
+| privacy | WebRTC, hyperlink auditing and supported browser ad settings |
 | alarms | Six-hour checks for due refreshes |
-| HTTP and HTTPS host access | Redirect listed scam sites to local warnings and fetch nine fixed subscriptions |
+| HTTP and HTTPS host access | Redirect listed scam sites to local warnings and fetch filter lists |
 | HTTP and HTTPS content scripts | Hostname for the toolbar, page cosmetics and popup control |
 
 ## Development

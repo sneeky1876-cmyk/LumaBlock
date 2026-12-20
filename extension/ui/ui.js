@@ -26,6 +26,9 @@ function formatBytes(bytes) {
 }
 
 const icons = {
+  menu:'<path d="M3 6h18M3 12h18M3 18h18"/>',
+  pick:'<path d="M3 3l7 17 2-7 7-2Z M13 13l7 7"/>',
+  sliders:'<path d="M3 7h3m5 0h10M3 17h10m5 0h3"/><circle cx="8.5" cy="7" r="2.5"/><circle cx="15.5" cy="17" r="2.5"/>',
   upload:'<path d="M12 16V3m-5 5 5-5 5 5M4 15v5h16v-5"/>',
   list:'<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
   settings:'<circle cx="12" cy="12" r="3"/><path d="M10 2h4l.7 2.6 2.4 1.4 2.6-.6 2 3.4-1.9 2v2.4l1.9 2-2 3.4-2.6-.6-2.4 1.4L14 22h-4l-.7-2.6L6.9 18l-2.6.6-2-3.4 1.9-2v-2.4l-1.9-2 2-3.4 2.6.6 2.4-1.4z"/>',
@@ -40,17 +43,13 @@ for (const el of document.querySelectorAll('[data-icon]')) {
   el.insertAdjacentHTML('afterbegin', `<svg width="19" height="19" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round">${icons[el.dataset.icon]}</svg>`)
 }
 
-// Interleaved curves give the status banner depth at both toolbar and desktop sizes.
-for (let i=0;i<42;i++) {
-  const curve = document.createElementNS('http://www.w3.org/2000/svg','path')
-  const y = 52 + i * 3
-  curve.setAttribute('d',`M0 ${y} C 170 ${y-155} 200 ${245-i*3} 330 ${107-i*1.7} S 520 ${-94+i*6} 640 ${96+i*3}`)
-  curve.setAttribute('stroke',i%3 ? '#4ce4be' : '#74caff')
-  curve.setAttribute('stroke-opacity',0.17+Math.sin(i/41*Math.PI)*0.43)
-  curve.setAttribute('fill','none')
-  $('waves').append(curve)
+// Contour lines behind the protection control.
+for(let i=0;i<30;i++) {
+  const path=document.createElementNS('http://www.w3.org/2000/svg','path')
+  path.setAttribute('d',`M -15 ${144+4*i} C 166 ${160-9*i}, 198 ${-147+10*i}, 322 ${13+5*i} S 475 ${180-8*i}, 526 ${8-4*i}`)
+  $('waves').append(path)
 }
-
+let renderAdvanced
 function element(tag, parent, text = '', name = '') {
   const el = document.createElement(tag)
   el.textContent = text
@@ -92,7 +91,7 @@ function chart(stats) {
     col.onmouseenter = col.onfocus = () => show(counts, date)
     col.onmouseleave = col.onblur = () => show(totals)
   }
-  $('lifetime').textContent = (popup ? short.format(sum(stats.total)) : format(sum(stats.total))) + ' blocked' + (popup?' all time':'')
+  $('lifetime').textContent = popup ? short.format(sum(stats.total))+' blocked all time' : format(sum(stats.total))
 }
 
 let tabId, state, timer, request = 0, loggerEntries = [], disabledInFlight = 0, localDisabled = null
@@ -270,17 +269,7 @@ function renderHealth(health, enabled) {
   card.classList.toggle('health-error', health.lastRefreshStatus === 'error')
   card.classList.toggle('health-paused', !enabled)
   const parts = []
-  if (Number.isFinite(health.dnrRules)) {
-    parts.push(format(health.dnrRules) + (health.dnrRules === 1 ? ' active DNR rule' : ' active DNR rules'))
-  }
-  if (Number.isFinite(health.activeLists) && Number.isFinite(health.totalLists)) {
-    let listPart = health.activeLists + '/' + health.totalLists + ' lists'
-    if (health.customLists > 0) listPart += ' (+' + health.customLists + ' custom)'
-    parts.push(listPart)
-  }
-  if (Number.isFinite(health.totalDomains) && health.totalDomains > 0) {
-    parts.push(short.format(health.totalDomains) + ' domains')
-  }
+  if (health.customLists > 0) parts.push(health.customLists + ' custom ' + (health.customLists===1?'list':'lists'))
   if (Number.isFinite(health.storageBytes)) {
     parts.push(formatBytes(health.storageBytes) + ' storage')
   }
@@ -375,6 +364,7 @@ async function refresh() {
     const {settings, host, allowedBy, tempUntil, tempHost, tabCount, tabLog=[], cosmeticRules={}, filters, stats, health} = next
     document.documentElement.dataset.theme = settings.theme
     document.body.classList.toggle('paused', !settings.enabled)
+    renderAdvanced?.(settings)
     $('status').textContent = settings.enabled ? 'Active' : 'Paused'
     for (const toggle of document.querySelectorAll('[data-toggle]')) {
       toggle.setAttribute('aria-checked', String(Boolean(settings[toggle.dataset.toggle])))
@@ -426,7 +416,7 @@ async function refresh() {
             element('div', info, blockedHost, 'log-host')
             element('span', info, (labels[cat] || cat) + (count > 1 ? ' × ' + count : ''), 'muted')
             if (host && blockedHost) {
-              const allowBtn = element('button', li, 'Allow')
+              const allowBtn = element('button', li, settings.blocked.includes(blockedHost) ? 'Unblock domain' : 'Pause on site')
               allowBtn.onclick = () => {
                 if (state.settings.blocked.includes(blockedHost)) {
                   set({blocked: state.settings.blocked.filter(d => d !== blockedHost)})
@@ -490,10 +480,9 @@ async function refresh() {
           remove.onclick = () => mutate({type:'removeCosmetic', host:h, selector:sel}, 'Element rule removed')
         }
       }
-      if ($('kpi-blocked')) $('kpi-blocked').textContent = short.format(sum(stats.total))
+
     }
     state = next
-    if (!popup && location.hash === '#logger') renderLogger()
     if (!popup && !$('logger').hidden) renderLogger()
   } catch (error) {
     notify(error.message)
@@ -540,14 +529,23 @@ if (popup) {
     } catch (error) { notify(error.message) }
   }
 } else {
+  renderAdvanced=(await import('./advanced.js')).advanced(set,notify)
+  function menu(open) {
+    $('menu').setAttribute('aria-expanded',String(open))
+    document.body.classList.toggle('menu-open',open)
+  }
+  $('menu').onclick=()=>menu(!document.body.classList.contains('menu-open'))
+  document.addEventListener('keydown',e=>{if(e.key==='Escape')menu(false)})
+  $('navigation').onclick=()=>menu(false)
   const navigate = () => {
+    menu(false)
     const links = Array.from(document.querySelectorAll('nav a'))
     const active = links.find(a => a.hash === location.hash) || links[0]
     for (const link of links) {
       link.setAttribute('aria-current', link === active ? 'page' : 'false')
       $(link.hash.slice(1)).hidden = link !== active
     }
-    $('hint').hidden = !['#protection','#security','#rules'].includes(active.hash)
+    $('hint').hidden = !['#protection','#security','#rules','#advanced'].includes(active.hash)
     if (active.hash === '#logger') loadLogger()
     window.scrollTo(0,0)
   }

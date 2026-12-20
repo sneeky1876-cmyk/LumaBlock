@@ -24,3 +24,13 @@ Additional subscriptions in version 0.2.0
 The same extraction, normalization and deduplication apply to these subscriptions. LumaBlock also preserves third-party-only domain rules from EasyList, EasyPrivacy and the three AdGuard feeds in separate arrays. The combined snapshot is distributed under GPLv3.
 
 Version 0.4.0 adds HaGeZi’s [Fake](https://raw.githubusercontent.com/hagezi/dns-blocklists/main/adblock/fake.txt) and [Pop-Up Ads](https://raw.githubusercontent.com/hagezi/dns-blocklists/main/adblock/popupads.txt) under the same [GPLv3 license](https://github.com/hagezi/dns-blocklists/blob/main/LICENSE). The importer extracts and sorts plain domain rules, retaining scam entries independently of ad and tracker lists.
+
+## Additional bundled sources in 0.18
+
+The filter snapshot also includes normalized domain subsets from these projects. Exact download locations and the parser are in extension/filters.js.
+
+- [AdGuard](https://github.com/AdguardTeam/AdguardFilters) Popups, Cookie Notices and [DNS filter](https://github.com/AdguardTeam/AdGuardSDNSFilter).
+- [HaGeZi](https://github.com/hagezi/dns-blocklists) Threat Intelligence Feeds mini, Badware Hoster, Microsoft Tracker, Apple Tracker and Amazon Tracker.
+- [Fanboy’s Annoyance List](https://easylist.to/easylist/fanboy-annoyance.txt) from the EasyList project.
+- [Peter Lowe’s Ad and tracking server list](https://pgl.yoyo.org/adservers/).
+- [uBlock Origin contributors](https://github.com/uBlockOrigin/uAssets) Privacy and Badware risks filters.

@@ -1,6 +1,6 @@
 import './audio-worker.js'
-import {change,runScripts,scriptsAllowed,validSelector} from './imports.js'
-import {defaults,applyPatch,compile,exception,categories,allRuleIds,merge,zero,dateKey,emptyStats,normalize} from './core.js'
+import {change,runScripts,scriptsAllowed,validSelector,parseList} from './imports.js'
+import {defaults,applyPatch,compile,exception,categories,allRuleIds,merge,zero,dateKey,emptyStats,normalize,MAX_CUSTOM_PATHS} from './core.js'
 import {bundled,download,fetchList} from './filters.js'
 
 const {local,session} = chrome.storage
@@ -220,13 +220,29 @@ async function editImports(patch) {
   }
   if (patch.kind !== 'list') throw Error('Invalid import type.')
   const previous = await importedLists()
-  const next = change(previous, patch)
+  let next, extra = {}
+  if (patch.action === 'personal') {
+    const {personalText=''} = await local.get('personalText')
+    if (patch.before !== personalText) throw Error('Filters changed in another tab. Revert to load the latest version.')
+    if (typeof patch.text !== 'string' || patch.text.length>200000) throw Error('Limit is 200,000 characters.')
+    next = previous.filter(i=>i.id!=='personal')
+    if (patch.text.trim()) {
+      const parsed = parseList(patch.text)
+      const used = next.reduce((n,i)=>n+(i.enabled ? i.paths?.length || 0 : 0),0)
+      if (used+parsed.paths.length>MAX_CUSTOM_PATHS) throw Error('Path rule limit reached. Disable a list or reduce path rules.')
+      next.push({id:'personal',kind:'list',enabled:true,name:'My filters',...parsed})
+    }
+    extra = {personalText:patch.text}
+  } else {
+    if (patch.id==='personal') throw Error('Edit this list in Advanced.')
+    next = change(previous, patch)
+  }
   const listFiles = await encode(next)
   const listCosmetics = mergeListCosmetics(next)
   const lists = await currentLists()
   await install(settings || defaults, lists, next)
   try {
-    await local.set({listFiles, listCosmetics, listInfo: next.map(({domains, third, allow, paths, cosmetics, ...info}) => info)})
+    await local.set({...extra,listFiles, listCosmetics, listInfo: next.map(({domains, third, allow, paths, cosmetics, ...info}) => info)})
   } catch (error) {
     await install(settings || defaults, lists, previous)
     throw error
@@ -234,13 +250,18 @@ async function editImports(patch) {
 }
 
 async function applyWebRtcPolicy(settings) {
-  const value = settings.enabled && settings.webrtc !== false ? 'disable_non_proxied_udp' : 'default'
-  await chrome.privacy?.network?.webRTCIPHandlingPolicy?.set({value}).catch(() => {})
+  // Release our overrides on pause so the browser's own preferences win.
+  async function override(control, active, value) {
+    if (!control) return
+    await (active ? control.set({value}) : control.clear({})).catch(()=>{})
+  }
+  await override(chrome.privacy?.network?.webRTCIPHandlingPolicy,
+    settings.enabled && settings.webrtc !== false, 'disable_non_proxied_udp')
   const blockBeacons = Boolean(settings.enabled && settings.trackers && settings.beacons !== false)
-  await chrome.privacy?.websites?.hyperlinkAuditingEnabled?.set({value: !blockBeacons}).catch(() => {})
+  await override(chrome.privacy?.websites?.hyperlinkAuditingEnabled, blockBeacons, false)
   const blockSandbox = Boolean(settings.enabled && settings.privacySandbox !== false)
   for (const key of ['topicsEnabled', 'fledgeEnabled', 'adMeasurementEnabled']) {
-    await chrome.privacy?.websites?.[key]?.set({value: !blockSandbox}).catch(() => {})
+    await override(chrome.privacy?.websites?.[key], blockSandbox, false)
   }
 }
 
@@ -594,7 +615,7 @@ async function handle({type, patch, tabId, host, minutes, selector, data}) {
       await ensureInitialized()
     }
     const {listInfo = [], scripts = []} = await local.get(['listInfo', 'scripts'])
-    return {items: [...listInfo, ...scripts.map(({code, ...info}) => info)], allowed: await scriptsAllowed()}
+    return {items: [...listInfo.filter(i=>i.id!=='personal'), ...scripts.map(({code, ...info}) => info)], allowed: await scriptsAllowed()}
   }
   if (type === 'health') {
     await ensureInitialized(true)
