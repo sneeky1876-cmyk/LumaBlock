@@ -7,6 +7,8 @@ export const defaults = {
   gpc:true, trimReferer:true, unwrapLinks:true, autoRejectCookies:true, nativeAds:true,
   socialTrackers:true, ytHideShorts:false, ytClean:false, sponsorBlock:false,
   webrtc:true, fingerprint:true, httpsUpgrade:true, blockAbTests:true, privacySandbox:true,
+  thirdPartyFonts:false, thirdPartyFrames:false, thirdPartyMedia:false, thirdPartyScripts:false,
+  logMode:'full', badgeMode:'count', pauseDuration:30, updateHours:24,
   autoUpdate:true, theme:'system', allowlist:[], blocked:[], disabledFilters:[]
 }
 
@@ -49,11 +51,19 @@ export function normalize(value) {
   return domain
 }
 
+export const choices = {
+  logMode:['full','domains','counts'], badgeMode:['count','off'],
+  pauseDuration:[5,15,30,60,120], updateHours:[12,24,48,72]
+}
+
 export function applyPatch(settings, patch) {
   const next = {...settings}
   for (const [key,value] of Object.entries(patch)) {
     if (!Object.hasOwn(defaults,key)) throw Error('Unknown setting.')
-    if (Array.isArray(defaults[key])) {
+    if (Object.hasOwn(choices,key)) {
+      if (!choices[key].includes(value)) throw Error('Invalid setting.')
+      next[key] = value
+    } else if (Array.isArray(defaults[key])) {
       if (key === 'disabledFilters') {
         if (!Array.isArray(value) || value.length > 100 || !value.every(v => typeof v === 'string' && v.length <= 200))
           throw Error('Invalid filter selection.')
@@ -156,11 +166,16 @@ const socialTrackerDomains = [
   'plus.google.com','st-widget.s3.amazonaws.com'
 ]
 
+export const resourceBlocks = [
+  [31,'thirdPartyFonts','font'], [32,'thirdPartyFrames','sub_frame'],
+  [33,'thirdPartyMedia','media'], [34,'thirdPartyScripts','script']
+]
 export const categories = {
   1:'ads',2:'trackers',3:'custom',5:'trackers',6:'ads',7:'extended',8:'ads',9:'scams',
   10:'popups',11:'custom',12:'trackers',14:'trackers',15:'trackers',16:'ads',17:'ads',20:'trackers',
   21:'extended',22:'extended',23:'ads',27:'trackers',28:'trackers',29:'ads',30:'ads'
 }
+for (const [id] of resourceBlocks) categories[id] = 'custom'
 audioRules.forEach((_,index)=>{ categories[400+index]='ads' })
 trackingPaths.forEach((_,index)=>{ categories[100+index]='trackers' })
 adPaths.forEach((_,index)=>{ categories[200+index]='ads' })
@@ -218,6 +233,9 @@ export function compile(s, rawLists, imports=[], tempAllow=[]) {
     if (topDomains) condition.topDomains = topDomains
     if (thirdParty) condition.domainType = 'thirdParty'
     add(id,condition)
+  }
+  for (const [id,key,type] of resourceBlocks) {
+    if (s[key]) add(id, {domainType:'thirdParty', resourceTypes:[type]})
   }
   if (s.audio && s.ads) audioRules.forEach((condition,index)=>add(400+index,{...condition}))
   if (s.ads) {

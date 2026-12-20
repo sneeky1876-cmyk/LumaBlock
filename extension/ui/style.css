@@ -392,3 +392,7 @@ nav a[aria-current=page] {background:var(--tint);color:var(--accent);font-weight
 @media (prefers-reduced-motion:reduce) {
   * {animation:none!important;transition:none!important}
 }
+
+#pick[aria-pressed=true] {background:var(--tint);border-color:var(--accent);color:var(--accent)}
+#pick[aria-pressed=true] circle {transform-origin:center;animation:target-pulse 1.28s ease-in-out infinite alternate}
+@keyframes target-pulse {from {transform:scale(.7)} to {transform:scale(1.45)}}

@@ -100,7 +100,22 @@
     if (el && el !== container) { locked = true; highlight(el); }
   }
   function onKey(e) { if (e.key === 'Escape') cleanup(); }
+  const motion = matchMedia('(prefers-reduced-motion: reduce)');
+  let indicator;
+  function syncIndicator() {
+    if (document.hidden) {
+      indicator?.disconnect();
+      indicator = undefined;
+    } else if (chrome.runtime?.id) {
+      indicator ??= chrome.runtime.connect({name:'element-picker'});
+      indicator.postMessage({reduced:motion.matches});
+    }
+  }
   function cleanup() {
+    document.removeEventListener('visibilitychange', syncIndicator);
+    motion.removeEventListener('change', syncIndicator);
+    window.removeEventListener('pagehide', cleanup);
+    indicator?.disconnect();
     document.removeEventListener('mousemove', onMove, true);
     document.removeEventListener('click', onClick, true);
     document.removeEventListener('keydown', onKey, true);
@@ -130,4 +145,8 @@
   document.addEventListener('keydown', onKey, true);
   (document.body || document.documentElement).append(container);
   window.__lumablockPickerCleanup = cleanup;
+  document.addEventListener('visibilitychange', syncIndicator);
+  motion.addEventListener('change', syncIndicator);
+  window.addEventListener('pagehide', cleanup);
+  syncIndicator();
 })();

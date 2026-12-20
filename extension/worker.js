@@ -1,15 +1,17 @@
+import {picking} from './picker-indicator.js'
 import './audio-worker.js'
 import {change,runScripts,scriptsAllowed,validSelector,parseList} from './imports.js'
-import {defaults,applyPatch,compile,exception,categories,allRuleIds,merge,zero,dateKey,emptyStats,normalize,MAX_CUSTOM_PATHS} from './core.js'
+import {defaults,resourceBlocks,applyPatch,compile,exception,categories,allRuleIds,merge,zero,dateKey,emptyStats,normalize,MAX_CUSTOM_PATHS} from './core.js'
 import {bundled,download,fetchList} from './filters.js'
 
 const {local,session} = chrome.storage
 const dnr = chrome.declarativeNetRequest
-const interval = 86400000
+const hour = 3600000
 const alarm = 'check-lists'
 const tempAlarm = 'temp-expire'
 const FLUSH_DELAY = 250
 const NON_DNR_KEYS = new Set([
+  'logMode','pauseDuration','badgeMode','updateHours',
   'twitchPreview','twitchBanner','cosmetic','interstitials','strictPopups',
   'unwrapLinks','autoRejectCookies','nativeAds','ytHideShorts','ytClean',
   'sponsorBlock','fingerprint','autoUpdate','theme'
@@ -77,6 +79,7 @@ function dnrNeedsRepair(existing, settings, activeTempHosts, hasEnabledImports) 
   const expectedExempt = [...new Set([...(settings.allowlist || []), ...activeTempHosts])]
   const twitchExempt = expectedExempt.some(e => e === 'twitch.tv' || 'twitch.tv'.endsWith('.' + e))
   const mismatch = (cond, id) => Boolean(cond) !== ids.has(id)
+  if (resourceBlocks.some(([id,key]) => mismatch(settings[key],id))) return true
   if (mismatch(settings.ads, 6)) return true
   if (mismatch(settings.ads, 200)) return true
   if (!settings.ads && ids.has(1)) return true
@@ -292,18 +295,23 @@ async function commit(settings, lists, replace = false, tempHosts, imports) {
     throw error
   }
   await applyWebRtcPolicy(settings)
+  await restrictHistory(settings.logMode)
   await restoreBadges(settings)
+}
+
+function showBadge(settings) {
+  return settings?.enabled && settings.badgeMode !== 'off'
 }
 
 async function restoreBadges(settings) {
   await chrome.action.setBadgeBackgroundColor({color: settings.enabled ? '#0e4f48' : '#475569'})
   await chrome.action.setBadgeTextColor?.({color: '#f0fdfa'}).catch(() => {})
   if (!dnr.onRuleMatchedDebug && dnr.setExtensionActionOptions) {
-    await dnr.setExtensionActionOptions({displayActionCountAsBadgeText: settings.enabled}).catch(() => {})
+    await dnr.setExtensionActionOptions({displayActionCountAsBadgeText: showBadge(settings)}).catch(() => {})
   }
   await chrome.action.setBadgeText({text: settings.enabled ? '' : 'OFF'})
   const {tabCounts = {}} = await session.get('tabCounts')
-  await updateBadges(tabCounts, settings.enabled)
+  await updateBadges(tabCounts, showBadge(settings))
 }
 
 function formatBadge(count) {
@@ -327,26 +335,47 @@ async function updateBadges(tabCounts, enabled, ids = Object.keys(tabCounts)) {
   }))
 }
 
+// A cold worker can receive matches before initialization. Flush always checks
+// persisted privacy settings before writing any details.
+let captureMode
+const logKey = id => 'requests:' + id
+const logKeys = async () => (await session.getKeys()).filter(key => key.startsWith('requests:'))
+
+async function clearHistory() {
+  await session.remove(['globalLog','tabLogs',...await logKeys()])
+}
+
+async function restrictHistory(mode) {
+  if (captureMode === mode) return
+  if (mode === 'counts') {
+    globalLogBatch = []
+    tabLogsBatch = {}
+    await clearHistory()
+  } else if (mode === 'domains') {
+    const {globalLog = []} = await session.get('globalLog')
+    if (globalLog.some(item => item.url)) await session.set({globalLog:globalLog.map(({url,...item})=>item)})
+    for (const entry of globalLogBatch) delete entry.url
+  }
+  captureMode = mode
+}
+
 async function pruneDeadTabSession() {
-  try {
-    const openTabs = await chrome.tabs.query({})
-    const openIds = new Set(openTabs.map(t => String(t.id)))
-    const {tabCounts = {}, tabLogs = {}, globalLog = []} = await session.get(['tabCounts', 'tabLogs', 'globalLog'])
-    let changed = false
-    for (const id of Object.keys(tabCounts)) {
-      if (!openIds.has(id)) { delete tabCounts[id]; changed = true }
+  const openIds = new Set((await chrome.tabs.query({})).map(t => String(t.id)))
+  const {tabCounts = {}, tabLogs} = await session.get(['tabCounts','tabLogs'])
+  const stale = (await logKeys()).filter(key => !openIds.has(key.slice('requests:'.length)))
+  const changes = {}
+  for (const id of Object.keys(tabCounts)) {
+    if (!openIds.has(id)) { delete tabCounts[id]; changes.tabCounts = tabCounts }
+  }
+  // Migrate older shared logs only once, without touching unrelated tabs again.
+  if (tabLogs) {
+    for (const [id,entries] of Object.entries(tabLogs)) {
+      if (openIds.has(id) && Array.isArray(entries)) changes[logKey(id)] = entries.slice(0,50)
     }
-    for (const id of Object.keys(tabLogs)) {
-      if (!openIds.has(id)) { delete tabLogs[id]; changed = true }
-      else if (Array.isArray(tabLogs[id]) && tabLogs[id].length > 50) {
-        tabLogs[id] = tabLogs[id].slice(0, 50)
-        changed = true
-      }
-    }
-    const nextGlobal = Array.isArray(globalLog) && globalLog.length > 200 ? globalLog.slice(0, 200) : globalLog
-    if (nextGlobal !== globalLog) changed = true
-    if (changed) await session.set({tabCounts, tabLogs, globalLog: nextGlobal})
-  } catch {}
+    stale.push('tabLogs')
+  }
+  if (Object.keys(changes).length) await session.set(changes)
+  if (stale.length) await session.remove(stale)
 }
 
 // Chrome clears tab-specific action state when the main document changes.
@@ -356,7 +385,7 @@ chrome.tabs.onUpdated.addListener((id, change) => {
     const {tabCounts = {}} = await session.get('tabCounts')
     if (!tabCounts[id]) return
     const {settings} = await local.get('settings')
-    if (settings?.enabled) await updateBadges(tabCounts, true, [id])
+    if (showBadge(settings)) await updateBadges(tabCounts, true, [id])
   })
 })
 
@@ -412,6 +441,7 @@ async function ensureInitializedUnlocked(forceCheck = false) {
   if (missingKeys || expired || dnrNeedsRepair(existing, effectiveSettings, activeHosts, hasEnabledImports)) {
     await commit(effectiveSettings, undefined, false, activeHosts)
   } else {
+    await restrictHistory(effectiveSettings.logMode)
     await applyWebRtcPolicy(effectiveSettings)
     if (!verified) await restoreBadges(effectiveSettings)
   }
@@ -499,7 +529,7 @@ function refresh(auto = false) {
 async function check() {
   await ensureInitialized()
   const {settings, filters} = await local.get(['settings', 'filters'])
-  if (settings?.autoUpdate && filters && Date.now() - filters.updated >= interval)
+  if (settings?.autoUpdate && filters && Date.now() - filters.updated >= (settings.updateHours ?? 24) * hour)
     await refresh(true).catch(() => {})
 }
 
@@ -531,9 +561,18 @@ function record(category, id, host = '', url = '', ruleId = 0) {
   day[category]++
   if (id >= 0) {
     tabs[id] = (tabs[id] || 0) + 1
-    if (host) (tabLogsBatch[id] ??= []).push({host, category, time: now})
+    if (host && captureMode !== 'counts') {
+      const entries = tabLogsBatch[id] ??= []
+      if (entries.length >= 100) entries.splice(0,50)
+      entries.push({host, category, time: now})
+    }
   }
-  if (host || url) globalLogBatch.push({time: now, tabId: id, host, url: url || host, category, ruleId})
+  if ((host || url) && captureMode !== 'counts') {
+    if (globalLogBatch.length >= 400) globalLogBatch.splice(0,200)
+    const entry = {time:now, tabId:id, host, category, ruleId}
+    if (captureMode !== 'domains') entry.url = url || host
+    globalLogBatch.push(entry)
+  }
   timer ??= setTimeout(flush, FLUSH_DELAY)
 }
 
@@ -550,17 +589,30 @@ function flush() {
   globalLogBatch = []
   return serialize(async () => {
     const {stats, settings} = await local.get(['stats', 'settings'])
-    const {tabCounts = {}, tabLogs = {}, globalLog = []} = await session.get(['tabCounts', 'tabLogs', 'globalLog'])
+    // Only fetch logs for tabs touched in this batch.
+    captureMode ??= settings?.logMode
+    const keep = settings?.logMode !== 'counts'
+    const keys = ['tabCounts']
+    if (keep && globalEntries.length) keys.push('globalLog')
+    if (keep) keys.push(...Object.keys(logs).map(logKey))
+    const stored = await session.get(keys)
+    const tabCounts = stored.tabCounts || {}
+    const changes = {tabCounts}
     for (const [id, n] of Object.entries(counts)) tabCounts[id] = (tabCounts[id] || 0) + n
-    for (const [id, entries] of Object.entries(logs)) {
-      const merged = [...entries.reverse(), ...(Array.isArray(tabLogs[id]) ? tabLogs[id] : [])]
-      tabLogs[id] = merged.slice(0, 50)
+    if (keep) {
+      for (const [id, entries] of Object.entries(logs)) {
+        const key = logKey(id)
+        changes[key] = entries.reverse().concat(stored[key] || []).slice(0,50)
+      }
+      if (globalEntries.length) {
+        const latest = globalEntries.reverse().slice(0,200)
+        if (settings?.logMode === 'domains') for (const entry of latest) delete entry.url
+        changes.globalLog = latest.concat(stored.globalLog || []).slice(0,200)
+      }
     }
-    const baseGlobal = Array.isArray(globalLog) ? globalLog : []
-    const nextGlobal = globalEntries.length ? [...globalEntries.reverse(), ...baseGlobal].slice(0, 200) : baseGlobal
-    await session.set({tabCounts, tabLogs, globalLog: nextGlobal})
+    await session.set(changes)
     await local.set({stats: merge(safeStats(stats), increments)})
-    if (settings?.enabled) await updateBadges(tabCounts, true, Object.keys(counts))
+    if (showBadge(settings)) await updateBadges(tabCounts, true, Object.keys(counts))
   })
 }
 
@@ -570,7 +622,9 @@ dnr.onRuleMatchedDebug?.addListener(({rule, request}) => {
   const category = categories[rule.ruleId]
   if (!category) return
   let host = ''
-  try { host = new URL(request.url).hostname } catch {}
+  if (captureMode !== 'counts') {
+    try { host = new URL(request.url).hostname } catch {}
+  }
   record(category, request.tabId, host, request.url, rule.ruleId)
 })
 
@@ -578,11 +632,12 @@ chrome.tabs.onRemoved.addListener(id => {
   delete tabs[id]
   delete tabLogsBatch[id]
   serialize(async () => {
-    const {tabCounts = {}, tabLogs = {}} = await session.get(['tabCounts', 'tabLogs'])
-    let changed = false
-    if (id in tabCounts) { delete tabCounts[id]; changed = true }
-    if (id in tabLogs) { delete tabLogs[id]; changed = true }
-    if (changed) await session.set({tabCounts, tabLogs})
+    const {tabCounts = {}} = await session.get('tabCounts')
+    if (id in tabCounts) {
+      delete tabCounts[id]
+      await session.set({tabCounts})
+      await session.remove(logKey(id))
+    }
   })
 })
 
@@ -696,8 +751,8 @@ async function handle({type, patch, popup, tabId, host, minutes, selector, data}
         return latest.active
       })
     }
-    const {tabCounts = {}, tabLogs = {}} = Number.isInteger(tabId)
-      ? await session.get(!popup || showTabDetails ? ['tabCounts','tabLogs'] : 'tabCounts') : {}
+    const tabState = Number.isInteger(tabId) && (!popup || showTabDetails)
+      ? await session.get(['tabCounts',logKey(tabId)]) : {}
     let currentHost = ''
     if (Number.isInteger(tabId)) {
       const reply = await chrome.tabs.sendMessage(tabId, {type: 'hostname'}, {frameId: 0}).catch(() => '')
@@ -712,10 +767,10 @@ async function handle({type, patch, popup, tabId, host, minutes, selector, data}
     const tempEntry = currentHost ? activeTemp.find(e => currentHost === e.host || currentHost.endsWith('.' + e.host)) : null
     const health = popup ? undefined : await buildHealth(settings, filters, listInfo)
     return {
-      settings, showTabDetails, filters: popup ? undefined : filters, stats: safeStats(stats), cosmeticRules, host: currentHost,
+      settings, picking:picking(tabId), showTabDetails, filters: popup ? undefined : filters, stats: safeStats(stats), cosmeticRules, host: currentHost,
       allowedBy: exception(currentHost, settings),
       tempUntil: tempEntry?.until || 0, tempHost: tempEntry?.host || '',
-      tabCount: tabCounts[tabId] || 0, tabLog: tabLogs[tabId] || [],
+      tabCount: tabState.tabCounts?.[tabId] || 0, tabLog: tabState[logKey(tabId)] || [],
       health
     }
   }
@@ -727,13 +782,17 @@ async function handle({type, patch, popup, tabId, host, minutes, selector, data}
       const next = applyPatch(settings || defaults, patch)
       if (Object.keys(patch).some(k => !NON_DNR_KEYS.has(k) || k === 'httpsUpgrade' || k === 'blockAbTests' || k === 'webrtc' || k === 'privacySandbox'))
         await commit(next)
-      else await local.set({settings: next})
+      else {
+        await local.set({settings: next})
+        if (next.logMode !== settings.logMode) await restrictHistory(next.logMode)
+        if (next.badgeMode !== settings.badgeMode) await restoreBadges(next)
+      }
     })
   }
   else if (type === 'tempPause') await serialize(async () => {
     await ensureInitializedUnlocked()
     const target = normalize(host)
-    const duration = Math.min(Math.max(Number(minutes) || 15, 1), 1440) * 60000
+    const duration = Math.min(Math.max(Number(minutes) || defaults.pauseDuration, 1), 1440) * 60000
     const {active} = await readTempAllow()
     const nextActive = active.filter(e => e.host !== target)
     nextActive.push({host: target, until: Date.now() + duration})
@@ -751,6 +810,10 @@ async function handle({type, patch, popup, tabId, host, minutes, selector, data}
     await scheduleTempAlarm(nextActive)
     const {settings} = await local.get('settings')
     await install(settings || defaults, undefined, undefined, nextActive.map(e => e.host))
+  })
+  else if (type === 'resetPicked') await serialize(async () => {
+    await ensureInitializedUnlocked()
+    await local.set({cosmeticRules:{}})
   })
   else if (type === 'removeCosmetic') await serialize(async () => {
     await ensureInitializedUnlocked()
@@ -900,7 +963,8 @@ async function handle({type, patch, popup, tabId, host, minutes, selector, data}
   }
   else if (type === 'clearLog') {
     globalLogBatch = []
-    await serialize(() => session.set({globalLog: []}))
+    tabLogsBatch = {}
+    await serialize(clearHistory)
   }
   else if (type === 'update') {
     await ensureInitialized()
@@ -917,7 +981,8 @@ async function handle({type, patch, popup, tabId, host, minutes, selector, data}
     globalLogBatch = []
     await serialize(async () => {
       const {tabCounts = {}} = await session.get('tabCounts')
-      await session.set({tabCounts: {}, tabLogs: {}, globalLog: []})
+      await clearHistory()
+      await session.set({tabCounts: {}})
       await local.set({stats: emptyStats()})
       await updateBadges(tabCounts, false)
     })

@@ -21,6 +21,7 @@
     <span>Filtering</span>
     <a href="#filter-lists" data-icon="list">Filter lists</a>
     <a href="#rules" data-icon="globe">Site rules</a>
+    <a href="#picked" data-icon="pick">Picked elements</a>
     <a href="#imports" data-icon="upload">Imports</a>
     <span>Tools</span>
     <a href="#logger" data-icon="activity">Request log</a>
@@ -277,9 +278,19 @@
       <p>Remove a trusted site to restore scam warnings.</p>
       <ul id="trustedSites"></ul>
     </section>
+  </div>
+  <div id="picked" hidden>
+    <div class="row heading">
+      <h1>Picked elements</h1>
+      <button id="reset-picked" class="secondary" disabled>Reset all</button>
+    </div>
     <section class="card rule">
-      <h2>Hidden elements</h2>
-      <p>Elements hidden with the picker on specific sites.</p>
+      <h2>Hidden on websites</h2>
+      <p>Use Pick element in the popup to hide something on a page. Remove a rule here to show it again.</p>
+      <div class="row">
+        <input type="search" id="picked-search" placeholder="Search websites or selectors…" aria-label="Search websites or selectors">
+        <span class="muted" id="picked-count" role="status"></span>
+      </div>
       <ul id="cosmeticRules"></ul>
     </section>
   </div>
@@ -357,6 +368,22 @@
       <div id="advanced-rows"></div>
       <template id="extra-settings">
       <div class="row setting">
+        <div><h3>Block third-party fonts</h3><span class="muted">Use fallback fonts. Some sites may lose icons.</span></div>
+        <button class="switch" role="switch" aria-label="Block third-party fonts" data-toggle="thirdPartyFonts" disabled></button>
+      </div>
+      <div class="row setting">
+        <div><h3>Block third-party frames</h3><span class="muted">Stop embedded pages. Sign-in, payments and video embeds can break.</span></div>
+        <button class="switch" role="switch" aria-label="Block third-party frames" data-toggle="thirdPartyFrames" disabled></button>
+      </div>
+      <div class="row setting">
+        <div><h3>Block third-party media</h3><span class="muted">Block cross-site audio and video requests. Streaming sites may stop playing.</span></div>
+        <button class="switch" role="switch" aria-label="Block third-party media" data-toggle="thirdPartyMedia" disabled></button>
+      </div>
+      <div class="row setting">
+        <div><h3>Block third-party scripts</h3><span class="muted">Restrict external JavaScript. Many sites need these scripts to function.</span></div>
+        <button class="switch" role="switch" aria-label="Block third-party scripts" data-toggle="thirdPartyScripts" disabled></button>
+      </div>
+      <div class="row setting">
         <div><h3>Strip tracking parameters</h3><span class="muted">Remove UTM, fbclid, gclid and similar tracking tags from URLs.</span></div>
         <button class="switch" role="switch" aria-label="Strip tracking parameters" data-toggle="stripParams" disabled></button>
       </div>
@@ -413,6 +440,25 @@
       <div class="row">
         <div><h3 id="tab-detail-label">Show tab details in the popup</h3><span class="muted">Show the blocked count and recent requests for this tab.</span></div>
         <button id="tab-details" class="switch" role="switch" aria-labelledby="tab-detail-label" disabled></button>
+      </div>
+    </section>
+    <section class="card">
+      <h2>Toolbar and filtering</h2>
+      <div class="row setting">
+        <label for="badgeMode">Toolbar count</label>
+        <select id="badgeMode"><option value="count">Show count</option><option value="off">Hide count</option></select>
+      </div>
+      <div class="row setting">
+        <div><label for="pauseDuration">Site pause duration</label><span class="muted">Pause in the popup turns off protection for that site and its subdomains. Protection resumes automatically.</span></div>
+        <select id="pauseDuration"><option value="5">5 minutes</option><option value="15">15 minutes</option><option value="30" selected>30 minutes</option><option value="60">1 hour</option><option value="120">2 hours</option></select>
+      </div>
+      <div class="row setting">
+        <div><label for="updateHours">Filter refresh interval</label><span class="muted">Applies when automatic updates are on.</span></div>
+        <select id="updateHours"><option value="12">12 hours</option><option value="24">1 day</option><option value="48">2 days</option><option value="72">3 days</option></select>
+      </div>
+      <div class="row setting">
+        <div><label for="logMode">Request history</label><span class="muted">Domains only removes saved URL paths. Counts only clears all request details and keeps totals.</span></div>
+        <select id="logMode"><option value="full">Full URLs</option><option value="domains">Domains only</option><option value="counts">Counts only</option></select>
       </div>
     </section>
     <section class="card">

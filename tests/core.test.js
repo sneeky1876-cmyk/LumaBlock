@@ -332,3 +332,27 @@ test('stats keep 30 active dates plus lifetime counters across month boundaries'
   assert.equal(stats.days['2026-02-04'].ads,2)
   assert.equal(stats.total.ads,70)
 })
+
+test('advanced third-party controls are opt-in and honor temporary and permanent pauses',()=>{
+  const keys=['thirdPartyFonts','thirdPartyFrames','thirdPartyMedia','thirdPartyScripts']
+  const settings={...defaults,allowlist:['site.test']}
+  const lists={ads:[],trackers:[]}
+  const custom=opts=>compile(opts,lists,[],['paused.test']).filter(rule=>rule.id>=31&&rule.id<=34)
+  assert.deepEqual(custom(settings),[])
+  const enabled=applyPatch(settings,Object.fromEntries(keys.map(key=>[key,true])))
+  assert.deepEqual(custom(enabled).map(r=>r.condition.resourceTypes[0]),['font','sub_frame','media','script'])
+  for(const rule of custom(enabled)){
+    assert.equal(rule.action.type,'block')
+    assert.equal(rule.condition.domainType,'thirdParty')
+    assert.deepEqual(rule.condition.excludedTopDomains,['site.test','paused.test'])
+    assert.ok(allRuleIds.includes(rule.id))
+  }
+  assert.deepEqual(custom({...enabled,enabled:false}),[])
+})
+test('new preferences validate backup values and default to a 30 minute pause',()=>{
+  assert.equal(defaults.pauseDuration,30)
+  for(const patch of [{pauseDuration:'30'},{pauseDuration:0},{updateHours:1},{logMode:true},{badgeMode:'wrong'}])
+    assert.throws(()=>applyPatch(defaults,patch))
+  const next=applyPatch(defaults,{pauseDuration:60,updateHours:48,logMode:'domains',badgeMode:'off'})
+  assert.deepEqual(applyPatch(defaults,JSON.parse(JSON.stringify(next))),next)
+})

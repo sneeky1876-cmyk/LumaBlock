@@ -1,4 +1,4 @@
-import {dateKey, normalize, presets} from '../core.js'
+import {dateKey, normalize, presets, choices, defaults} from '../core.js'
 import {sources} from '../filters.js'
 
 const $ = id => document.getElementById(id)
@@ -301,7 +301,7 @@ function renderLogger() {
   $('logger-count').textContent = 'Showing ' + format(filtered.length) + ' of ' + format(loggerEntries.length) + ' entries'
   list.replaceChildren()
   if (!filtered.length) {
-    element('li', list, loggerEntries.length ? 'No matching requests.' : 'No blocked requests recorded yet.', 'muted')
+    element('li', list, state?.settings.logMode === 'counts' ? 'Only counts are saved. Change request history in Preferences to see requests.' : loggerEntries.length ? 'No matching requests.' : 'No blocked requests recorded yet.', 'muted')
     return
   }
   const allowSet = new Set(state?.settings?.allowlist || [])
@@ -313,8 +313,7 @@ function renderLogger() {
     element('span', li, labels[entry.category] || entry.category || 'Other', 'logger-badge ' + (entry.category || ''))
     const target = element('div', li, '', 'logger-target')
     element('div', target, entry.host || '(unknown)', 'log-host')
-    const urlEl = element('span', target, entry.url || entry.host || '', 'logger-url muted')
-    urlEl.title = entry.url || entry.host || ''
+    if (entry.url) element('span', target, entry.url, 'logger-url muted').title = entry.url
     const actions = element('div', li, '', 'logger-actions')
     let normHost = ''
     try { if (entry.host) normHost = normalize(entry.host) } catch {}
@@ -355,6 +354,35 @@ function notify(message) {
   clearTimeout(timer)
   timer = setTimeout(() => $('toast').hidden = true, 4500)
 }
+function pauseMinutes(settings) {
+  return choices.pauseDuration.includes(settings.pauseDuration) ? settings.pauseDuration : defaults.pauseDuration
+}
+
+function renderPicked(rules = state?.cosmeticRules || {}) {
+  const list = $('cosmeticRules')
+  list.replaceChildren()
+  if ($('picked').hidden) return
+  const query = $('picked-search').value.trim().toLowerCase()
+  let total = 0, shown = 0
+  for (const host of Object.keys(rules).sort()) {
+    for (const selector of rules[host]) {
+      total++
+      if (query && !host.includes(query) && !selector.toLowerCase().includes(query)) continue
+      shown++
+      const item = element('li',list,'','row')
+      const info = element('div',item,'','grow')
+      element('div',info,host)
+      element('code',info,selector,'muted')
+      const remove = element('button',item,'Remove')
+      remove.setAttribute('aria-label','Remove '+selector+' on '+host)
+      remove.onclick = () => mutate({type:'removeCosmetic',host,selector},'Picker rule removed')
+    }
+  }
+  $('reset-picked').disabled = !total
+  $('picked-count').textContent = query ? shown+' of '+total : total+(total===1?' rule':' rules')
+  if (!shown) element('li',list,total ? 'No matching elements.' : 'No picked elements yet.','muted')
+}
+
 async function refresh() {
   const ticket = ++request
   try {
@@ -364,7 +392,7 @@ async function refresh() {
     const {settings, host, allowedBy, tempUntil, tempHost, tabCount, tabLog=[], cosmeticRules={}, filters, stats, health} = next
     document.documentElement.dataset.theme = settings.theme
     document.body.classList.toggle('paused', !settings.enabled)
-    renderAdvanced?.(settings)
+    if (JSON.stringify(state?.settings) !== JSON.stringify(settings)) renderAdvanced?.(settings)
     $('status').textContent = settings.enabled ? 'Active' : 'Paused'
     for (const toggle of document.querySelectorAll('[data-toggle]')) {
       toggle.setAttribute('aria-checked', String(Boolean(settings[toggle.dataset.toggle])))
@@ -397,8 +425,13 @@ async function refresh() {
         tempActive ? 'Paused for ' + minsLeft + 'm on ' + tempHost :
         next.showTabDetails ? format(tabCount) + ' blocked in this tab' : 'Protection active'
       $('temp-pause').disabled = !settings.enabled || !host || !!allowedBy
-      $('temp-pause').textContent = tempActive ? 'Resume now' : 'Pause 15m'
-      $('pick').disabled = !settings.enabled || !host || !!allowedBy || tempActive
+      $('temp-pause').textContent = tempActive ? 'Resume now' : 'Pause for '+pauseMinutes(settings)+' min'
+      $('temp-pause').title = tempActive ? 'Resume protection on '+tempHost :
+        'Pause protection for this site and its subdomains. Change the duration in Preferences.'
+      $('pick').disabled = !next.picking && (!settings.enabled || !host || !!allowedBy || tempActive)
+      $('pick').setAttribute('aria-pressed',String(!!next.picking))
+      $('pick-label').textContent = next.picking ? 'Picking… Cancel' : 'Pick element'
+      $('pick').title = next.picking ? 'Cancel picking (Esc)' : 'Hide an element on this site'
       $('log-card').hidden = !tabLog.length
       if (tabLog.length) {
         $('log-summary').textContent = 'Blocked on this tab (' + tabLog.length + ')'
@@ -432,7 +465,13 @@ async function refresh() {
       $('today').textContent = new Date().toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric'})
       renderHealth(health, settings.enabled)
       renderSecurityOverview(settings, filters)
+      for (const key of Object.keys(choices)) $(key).value = settings[key] ?? defaults[key]
       $('theme').value = settings.theme
+      if (settings.logMode !== state?.settings.logMode) {
+        loggerEntries = []
+        $('logger-list').replaceChildren()
+        if (!popup && !$('logger').hidden) loadLogger()
+      }
       $('tab-details').disabled = false
       $('tab-details').setAttribute('aria-checked',String(next.showTabDetails))
       if (filters) {
@@ -469,20 +508,9 @@ async function refresh() {
           remove.onclick = () => set({[key]:state.settings[key].filter(d => d !== domain)})
         }
       }
-      if (JSON.stringify(cosmeticRules) !== JSON.stringify(state?.cosmeticRules)) {
-        $('cosmeticRules').replaceChildren()
-        const entries = Object.entries(cosmeticRules).flatMap(([h,sels]) => sels.map(sel => [h,sel]))
-        if (!entries.length) element('li', $('cosmeticRules'), 'No hidden elements yet.', 'muted')
-        for (const [h, sel] of entries) {
-          const item = element('li', $('cosmeticRules'), '', 'row')
-          const info = element('div', item, '', 'grow')
-          element('div', info, h)
-          element('code', info, sel, 'muted')
-          const remove = element('button', item, 'Remove')
-          remove.onclick = () => mutate({type:'removeCosmetic', host:h, selector:sel}, 'Element rule removed')
-        }
+      if (!$('picked').hidden && JSON.stringify(cosmeticRules) !== JSON.stringify(state?.cosmeticRules)) {
+        renderPicked(cosmeticRules)
       }
-
     }
     state = next
     if (!popup && !$('logger').hidden) renderLogger()
@@ -510,6 +538,9 @@ for (const toggle of document.querySelectorAll('[data-toggle]')) {
 }
 if (popup) {
   tabId = (await chrome.tabs.query({active:true,currentWindow:true}))[0]?.id
+  chrome.runtime.onMessage.addListener(message=>{
+    if (message.type==='pickerState' && message.tabId===tabId) refresh()
+  })
   $('options').onclick = () => chrome.runtime.openOptionsPage()
   $('reload').onclick = async () => { if (tabId != null) await chrome.tabs.reload(tabId); window.close() }
   $('site').onclick = () => {
@@ -521,7 +552,7 @@ if (popup) {
   $('temp-pause').onclick = () => {
     const {host, tempUntil, tempHost} = state
     if (tempUntil > Date.now()) mutate({type:'tempResume', host:tempHost}, 'Protection resumed. Reload to apply.')
-    else mutate({type:'tempPause', host, minutes:15}, 'Paused for 15 minutes. Reload this tab to apply.')
+    else mutate({type:'tempPause', host, minutes:pauseMinutes(state.settings)}, 'Paused for '+pauseMinutes(state.settings)+' minutes. Reload this tab to apply.')
   }
   $('pick').onclick = async () => {
     try {
@@ -531,7 +562,13 @@ if (popup) {
     } catch (error) { notify(error.message) }
   }
 } else {
-  renderAdvanced=(await import('./advanced.js')).advanced(set,notify)
+  $('picked-search').oninput = () => renderPicked()
+  $('reset-picked').onclick = () => {
+    if (confirm('Remove all picker rules on every website, including any outside this search? Your filter lists, site rules and statistics will stay unchanged.')) {
+      mutate({type:'resetPicked'},'All picker rules removed')
+    }
+  }
+  let loadingAdvanced
   function menu(open) {
     $('menu').setAttribute('aria-expanded',String(open))
     document.body.classList.toggle('menu-open',open)
@@ -548,6 +585,13 @@ if (popup) {
       $(link.hash.slice(1)).hidden = link !== active
     }
     $('hint').hidden = !['#protection','#security','#rules','#advanced'].includes(active.hash)
+    if (active.hash === '#advanced' && !loadingAdvanced) {
+      loadingAdvanced = import('./advanced.js').then(module => {
+        renderAdvanced = module.advanced(set,notify)
+        if (state) renderAdvanced(state.settings)
+      }).catch(error => { loadingAdvanced = null; notify(error.message) })
+    }
+    renderPicked()
     if (active.hash === '#logger') loadLogger()
     window.scrollTo(0,0)
   }
@@ -578,6 +622,9 @@ if (popup) {
   $('tab-details').onclick = async () => {
     try { await chrome.storage.local.set({showTabDetails: !state.showTabDetails}) }
     catch (error) { notify(error.message) }
+  }
+  for (const [key,values] of Object.entries(choices)) {
+    $(key).onchange = e => set({[key]:typeof values[0] === 'number' ? Number(e.target.value) : e.target.value})
   }
   $('theme').onchange = e => set({theme:e.target.value})
   $('reset').onclick = () => {
@@ -644,10 +691,10 @@ chrome.storage.local.onChanged.addListener(changes => {
   if (!popup && document.hidden) return
   // Statistics arrive in batches. Avoid fetching settings, rules and diagnostics
   // or rebuilding the options dashboard just to update the chart.
-  if (!popup && changes.stats?.newValue && Object.keys(changes).length === 1 && state) {
+  if (state && (!popup || !state.showTabDetails) && changes.stats?.newValue && Object.keys(changes).length === 1) {
     chart(changes.stats.newValue)
     state.stats = changes.stats.newValue
-    if (!$('logger').hidden) loadLogger()
+    if (!popup && !$('logger').hidden) loadLogger()
     return
   }
   refresh()

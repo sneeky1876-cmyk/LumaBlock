@@ -4,6 +4,7 @@ import {parseList} from '../imports.js'
 const $=id=>document.getElementById(id)
 const groups={
   'Network filtering':['ads','trackers','extended','stripParams','beacons','socialTrackers','widgets','antiAdblock','blockAbTests','autoUpdate'],
+  'Third-party resources':['thirdPartyFonts','thirdPartyFrames','thirdPartyMedia','thirdPartyScripts'],
   'Page controls':['popups','strictPopups','interstitials','cosmetic','nativeAds','annoyances','autoRejectCookies'],
   'Privacy & security':['scams','httpsUpgrade','webrtc','privacySandbox','fingerprint','gpc','trimReferer','unwrapLinks'],
   'Streaming':['audio','youtube','ytHideShorts','ytClean','sponsorBlock','twitch','twitchPreview','twitchBanner']

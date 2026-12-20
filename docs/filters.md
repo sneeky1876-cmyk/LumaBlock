@@ -27,7 +27,7 @@ cookies, the referrer and browsing history, rejects redirects and bypasses the
 HTTP cache. No code from the subscriptions executes.
 
 Each request has a 25-second timeout and a 26 MiB decompressed limit.
-The loader checks the list title, a per-source minimum from 500 to 150,000 domains and a maximum of 400,000 entries per source. A failure rejects the entire candidate. Chrome checks for a snapshot at least 24 hours old every six hours and retains the previous rules on failure. The worker compresses the accepted JSON with gzip before writing to local storage. These checks detect many incomplete responses. They cannot
+The loader checks the list title, a per-source minimum from 500 to 150,000 domains and a maximum of 400,000 entries per source. A failure rejects the entire candidate. Chrome checks every six hours for a snapshot older than the interval selected in Preferences (24 hours by default) and retains the previous rules on failure. The worker compresses the accepted JSON with gzip before writing to local storage. These checks detect many incomplete responses. They cannot
 guarantee the upstream host selection is correct or detect all stale responses.
 Trust rests on the HTTPS publisher. The update timestamp is the local
 processing time.
