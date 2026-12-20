@@ -29,7 +29,7 @@ function targetFrame(step) {
 }
 
 function announce(tabId, enabled) {
-  const title = enabled ? 'LumaBlock · Picking an element · Esc to cancel' : chrome.runtime.getManifest().action.default_title
+  const title = enabled ? 'Veyl · Picking an element · Esc to cancel' : chrome.runtime.getManifest().action.default_title
   chrome.action.setTitle({tabId,title}).catch(()=>{})
   chrome.runtime.sendMessage({type:'pickerState',tabId,enabled}).catch(()=>{})
 }

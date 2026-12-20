@@ -8,7 +8,7 @@ export const defaults = {
   socialTrackers:true, ytHideShorts:false, ytClean:false, sponsorBlock:false,
   webrtc:true, fingerprint:true, httpsUpgrade:true, blockAbTests:true, privacySandbox:true,
   thirdPartyFonts:false, thirdPartyFrames:false, thirdPartyMedia:false, thirdPartyScripts:false,
-  logMode:'full', badgeMode:'count', pauseDuration:30, updateHours:24,
+  groupRequests:true, showRequestUrls:false, logMode:'full', badgeMode:'count', pauseDuration:30, updateHours:24,
   autoUpdate:true, theme:'system', allowlist:[], blocked:[], disabledFilters:[], siteRules:[]
 }
 

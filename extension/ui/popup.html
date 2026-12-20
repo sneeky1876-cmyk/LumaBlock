@@ -3,20 +3,20 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>LumaBlock</title>
+  <title>Veyl</title>
   <link rel="icon" href="logo.svg">
   <link rel="stylesheet" href="style.css">
   <script type="module" src="ui.js"></script>
 </head>
 <body class="popup">
 <header class="row">
-  <div class="brand"><img src="logo.svg" width="26" alt="">LumaBlock</div>
+  <div class="brand">Veyl</div>
   <button id="options" data-icon="settings" title="Open settings" aria-label="Open settings"></button>
 </header>
 <main>
     <section class="hero">
       <svg id="waves" viewBox="0 0 480 160" preserveAspectRatio="xMidYMid slice" aria-hidden="true"></svg>
-      <span class="status-mark" data-icon="shield"></span>
+      <img class="status-mark" src="logo.svg" alt="">
       <div>
         <div class="eyebrow">Global protection</div>
         <div id="status">Connecting…</div>
@@ -25,7 +25,7 @@
     </section>
     <section class="site card">
       <div class="row">
-        <div class="tile" data-icon="globe"></div>
+        <div class="tile" aria-hidden="true"><span id="initial"></span><img hidden id="favicon" width="22" height="22" alt=""></div>
         <div class="grow">
           <h2 id="host">Current site</h2>
           <span class="muted" id="site-status"></span>
@@ -36,27 +36,12 @@
         <button id="temp-pause" class="secondary small-btn" title="Temporarily pause protection for this site and its subdomains" disabled>Pause for 30 min</button>
         <button id="pick" data-icon="pick" class="secondary small-btn" disabled><span id="pick-label">Pick element</span></button>
       </div>
-      <div class="site-links">
-        <button id="site-settings" data-icon="sliders" disabled>Site rules</button>
-        <button id="site-requests" data-icon="activity" disabled>Request log</button>
-      </div>
     </section>
-    <section class="card" id="log-card" hidden>
-      <details id="log-box">
-        <summary id="log-summary">Blocked on this tab</summary>
-        <ul id="tab-log"></ul>
-      </details>
-    </section>
-    <section class="card activity">
-      <div class="plot">
-        <h2>Blocking activity</h2>
-        <div class="summary"><strong id="sum">–</strong> <span class="muted" id="period">blocked in 7 days</span></div>
-        <div id="chart" aria-label="Daily blocks"></div>
-      </div>
-      <div class="breakdown"><h2>By category</h2><div id="legend"></div></div>
+    <section class="card counts" aria-label="Blocking activity">
+      <div title="Blocks on this website in the current tab"><span>Blocked on this site</span><strong id="site-count">–</strong></div>
+      <div><span>Blocked all time</span><strong id="lifetime">–</strong></div>
     </section>
 </main>
-<footer class="row"><span id="lifetime"></span><button id="reload" data-icon="refresh">Reload tab</button></footer>
 <div role="status" id="toast" hidden></div>
 </body>
 </html>

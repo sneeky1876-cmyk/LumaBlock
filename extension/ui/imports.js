@@ -1,16 +1,20 @@
 import {normalize} from '../core.js'
 const $=id=>document.getElementById(id)
-const status=$('import-status')
-function report(text,error=false) {
+const currentKind=()=>location.hash==='#scripts'?'script':'list'
+function report(text,error=false,kind=currentKind()) {
+  const status=$(kind+'-status')
   status.textContent=text
   status.classList.toggle('failed',error)
 }
 function render({items,allowed}) {
   $('script-help').hidden=allowed
-  $('import-total').textContent=items.filter(i=>i.enabled).length+' of '+items.length+' enabled'
-  const root=$('import-items')
-  root.replaceChildren()
-  if(!items.length) report('Your imported lists and scripts will appear here.')
+  for(const kind of ['script','list']) {
+    const group=items.filter(i=>i.kind===kind)
+    $(kind+'-total').textContent=group.filter(i=>i.enabled).length+' of '+group.length+' enabled'
+    $(kind+'-items').replaceChildren()
+    if(!group.length && !$(kind+'-status').classList.contains('failed'))
+      report(kind==='list'?'No custom lists added yet.':'No scripts installed.',false,kind)
+  }
   for(const item of items) {
     const row=document.createElement('li')
     row.className='row'
@@ -51,10 +55,10 @@ function render({items,allowed}) {
     const remove=document.createElement('button')
     remove.textContent='Remove'
     remove.onclick=()=>{
-      if(confirm('Remove '+item.name+' from LumaBlock?')) update({id,kind,action:'remove'})
+      if(confirm('Remove '+item.name+' from Veyl?')) update({id,kind,action:'remove'})
     }
     row.append(info,toggle,remove)
-    root.append(row)
+    $(kind+'-items').append(row)
   }
 }
 let busy=false, queued=false
@@ -66,21 +70,22 @@ async function update(patch) {
     return
   }
   busy=true
-  const buttons=()=>document.querySelectorAll('#imports button')
+  const kind=patch?.kind || currentKind()
+  const buttons=()=>document.querySelectorAll('[data-library] button')
   try {
     buttons().forEach(b=>b.disabled=true)
-    if(patch) report('Saving…')
+    if(patch) report('Saving…',false,kind)
     const result=await chrome.runtime.sendMessage({type:'imports',patch})
     if(!result || result.error) throw Error(result?.error || 'Could not load imports.')
     queued=false
-    if(patch || !status.textContent || status.classList.contains('failed')) {
+    if(patch) {
       report(patch?.action==='add' || patch?.action==='subscribe' ? 'Imported and off. Review the details below, then switch it on.' :
-        'Changes apply on the next page load. Global pause and site exceptions apply.')
+        'Changes apply on the next page load. Global pause and site exceptions apply.',false,kind)
     }
     render(result)
     if(patch?.kind==='script' && patch.action==='add') $('script-host').value=''
     if(patch?.kind==='list' && patch.action==='subscribe') $('sub-url').value=''
-  } catch(error) {report(error.message,true)}
+  } catch(error) {report(error.message,true,kind)}
   finally {
     busy=false
     buttons().forEach(b=>b.disabled=false)
@@ -128,7 +133,7 @@ if($('sub-add')) {
     update({action:'subscribe',kind:'list',url})
   }
 }
-function refresh(){ if(location.hash==='#imports' && !document.hidden) update() }
+function refresh(){ if(['#imports','#filter-lists','#scripts'].includes(location.hash) && !document.hidden) update() }
 window.addEventListener('hashchange',refresh)
 document.addEventListener('visibilitychange',refresh)
 chrome.storage.local.onChanged.addListener(changes=>{

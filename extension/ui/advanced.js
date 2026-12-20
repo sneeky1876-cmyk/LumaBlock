@@ -7,6 +7,7 @@ const groups={
   'Third-party resources':['thirdPartyFonts','thirdPartyFrames','thirdPartyMedia','thirdPartyScripts'],
   'Page controls':['popups','strictPopups','interstitials','cosmetic','nativeAds','annoyances','autoRejectCookies'],
   'Privacy & security':['scams','httpsUpgrade','webrtc','privacySandbox','fingerprint','gpc','trimReferer','unwrapLinks'],
+  'Request log':['groupRequests','showRequestUrls'],
   'Streaming':['audio','youtube','ytHideShorts','ytClean','sponsorBlock','twitch','twitchPreview','twitchBanner']
 }
 export function advanced(set,notify) {
@@ -69,14 +70,6 @@ export function advanced(set,notify) {
     if(confirm('Restore all '+rows.length+' advanced settings to their defaults? Site rules, filters, imports and global pause are preserved.'))
       set(Object.fromEntries(rows.map(({key})=>[key,defaults[key]])))
   }
-  function tab(editor) {
-    $('controls').hidden=editor
-    $('editor').hidden=!editor
-    $('show-controls').setAttribute('aria-pressed',String(!editor))
-    $('show-editor').setAttribute('aria-pressed',String(editor))
-  }
-  $('show-controls').onclick=()=>tab(false)
-  $('show-editor').onclick=()=>tab(true)
   const field=$('filter-text'),save=$('apply-rules'),revert=$('revert-rules'),note=$('rule-count')
   let saved='', timer
   function validate(){

@@ -28,6 +28,7 @@ try {
   await warning.route('https://shop.fraud.test/**',route=>route.fulfill({body:'trusted'}))
   await warning.click('#trust')
   await warning.waitForURL('https://shop.fraud.test/',{timeout:8000})
+  await page.click('nav [href="#advanced"]')
   await page.click('[href="#rules"]')
   await page.click('#trustedSites button',{timeout:4000})
   await page.waitForFunction(async()=>!(await chrome.runtime.sendMessage({type:'state'})).settings.trustedSites.length)

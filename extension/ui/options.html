@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>LumaBlock</title>
+  <title>Veyl</title>
   <link rel="icon" href="logo.svg">
   <link rel="stylesheet" href="style.css">
   <script type="module" src="ui.js"></script>
@@ -11,7 +11,7 @@
 </head>
 <body class="options">
 <header>
-  <div class="brand"><img src="logo.svg" width="30" alt="">LumaBlock</div>
+  <div class="brand"><img src="logo.svg" width="30" alt="">Veyl</div>
   <button id="menu" data-icon="menu" aria-controls="navigation" aria-expanded="false" aria-label="Toggle navigation"></button>
   <nav id="navigation" aria-label="Settings">
     <span>Dashboard</span>
@@ -20,11 +20,8 @@
     <a href="#security" data-icon="lock">Security</a>
     <span>Filtering</span>
     <a href="#filter-lists" data-icon="list">Filter lists</a>
-    <a href="#rules" data-icon="globe">Site rules</a>
     <a href="#picked" data-icon="pick">Picked elements</a>
-    <a href="#imports" data-icon="upload">Imports</a>
     <span>Tools</span>
-    <a href="#logger" data-icon="activity">Request log</a>
     <a href="#advanced" data-icon="sliders">Advanced</a>
     <a href="#preferences" data-icon="settings">Preferences</a>
   </nav>
@@ -35,7 +32,7 @@
     <div class="row heading"><h1>Overview</h1><span class="muted" id="today"></span></div>
     <section class="hero">
       <svg id="waves" viewBox="0 0 480 160" preserveAspectRatio="xMidYMid slice" aria-hidden="true"></svg>
-      <span class="status-mark" data-icon="shield"></span>
+      <img class="status-mark" src="logo.svg" alt="">
       <div>
         <div class="eyebrow">Global protection</div>
         <div id="status">Connecting…</div>
@@ -159,7 +156,7 @@
       <p id="updated"></p>
       <p id="error" hidden></p>
       <div class="row setting">
-        <div><h3>Automatic updates</h3><span class="muted">Refresh all subscriptions daily.</span></div>
+        <div><h3>Automatic updates</h3><span class="muted">Refresh subscriptions on the schedule set in Preferences.</span></div>
         <button class="switch" role="switch" aria-label="Automatic updates" data-toggle="autoUpdate" disabled></button>
       </div>
     </section>
@@ -231,33 +228,74 @@
     <div class="row heading">
       <h1>Filter lists</h1>
       <div class="row">
-        <button class="secondary" id="enable-all-filters">Enable all</button>
+        <button class="primary" id="add-list" data-icon="upload" aria-expanded="false" aria-controls="list-form">Add list</button>
         <button class="secondary" id="update-filters" data-icon="refresh">Update all</button>
       </div>
     </div>
+    <div id="list-form" hidden class="import-grid" data-library="list">
+      <section class="card">
+        <h2>Add a filter list</h2>
+        <p>Block requests using domains, hosts files or basic Adblock rules. Up to 8 MB per file.</p>
+        <details><summary>Supported rules</summary>
+          <p>One entry per line</p>
+          <code>ads.example.org<br>0.0.0.0 ads.example.org<br>||ads.example.org^<br>||ads.example.org^$third-party,domain=site.org<br>@@||allowed.example.org^$domain=site.org<br>||ads.example.org/banner$script,image<br>example.org##.promo-banner<br>example.org##.card:has-text(Sponsored):upward(1)<br>example.org##+js(set, canRunAds, true)<br>example.org##+js(aopr, adblockDetect)</code>
+          <p>Other advanced options are skipped. Subscribe to an HTTPS list URL or upload a local file.</p>
+        </details>
+        <div class="sub-row">
+          <input id="sub-url" type="url" placeholder="https://example.org/filters.txt" aria-label="Filter list HTTPS URL" autocomplete="off" spellcheck="false">
+          <button class="secondary" id="sub-add">Subscribe</button>
+        </div>
+        <input hidden type="file" id="list-file" accept=".txt,.hosts,.list,.adblock,text/plain">
+        <button class="primary" data-file="list" data-icon="upload">Upload list</button>
+      </section>
+
+    </div>
     <section class="card">
-      <div class="row"><h2>Active filter lists</h2><span class="muted" id="filter-summary"></span></div>
-      <p>Check or uncheck individual filter lists to customize blocking. Changes apply immediately.</p>
+      <div class="row"><h2>Built-in lists</h2><span class="muted" id="filter-summary"></span></div>
+
       <div class="filter-controls">
         <input id="filter-search" type="search" placeholder="Search filter lists…" aria-label="Search filter lists" autocomplete="off" spellcheck="false">
-        <select id="filter-category" aria-label="Filter lists by category">
-          <option value="all">All categories</option>
-          <option value="ads">Ads</option>
-          <option value="trackers">Trackers</option>
-          <option value="extended">Extended</option>
-          <option value="popupHosts">Pop-ups</option>
-          <option value="scams">Scams</option>
-          <option value="annoyances">Annoyances</option>
-          <option value="unbreak">Unbreak</option>
-        </select>
+        <button class="secondary" id="expand-groups">Expand all</button>
+        <button class="secondary" id="enable-all-filters">Enable all</button>
       </div>
       <ul id="builtin-filters"></ul>
     </section>
+    <section class="card library" data-library="list">
+      <div class="row"><h2>Custom lists</h2><span id="list-total" class="muted"></span></div>
+      <p id="list-status" role="status"></p>
+      <ul id="list-items"></ul>
+
+    </section>
+
   </div>
-  <div id="rules" hidden>
-    <h1>Site rules</h1>
+  <div id="picked" hidden>
+    <div class="row heading">
+      <h1>Picked elements</h1>
+      <button id="reset-picked" class="secondary" disabled>Reset all</button>
+    </div>
     <section class="card rule">
-      <h2>Allowlist</h2>
+      <h2>Hidden on websites</h2>
+      <p>Use Pick element in the popup to hide something on a page. Remove a rule here to show it again.</p>
+      <div class="row">
+        <input type="search" id="picked-search" placeholder="Search websites or selectors…" aria-label="Search websites or selectors">
+        <span class="muted" id="picked-count" role="status"></span>
+      </div>
+      <ul id="cosmeticRules"></ul>
+    </section>
+  </div>
+  <div id="advanced" hidden>
+    <h1>Advanced</h1>
+    <div class="subnav" role="group" aria-label="Advanced tools">
+      <a id="show-controls" href="#advanced">Settings</a>
+      <a id="show-editor" href="#editor">My filters</a>
+      <a href="#rules">Site rules</a>
+      <a href="#scripts">User scripts</a>
+      <a href="#logger">Request log</a>
+    </div>
+  <div id="rules" hidden>
+
+    <section class="card rule">
+      <h2>Trusted sites</h2>
       <p>Pause protection on these sites and their subdomains.</p>
       <form data-list="allowlist">
         <input required type="text" placeholder="example.com" aria-label="Allowed domain" autocomplete="off" spellcheck="false">
@@ -295,34 +333,36 @@
       <ul id="trustedSites"></ul>
     </section>
   </div>
-  <div id="picked" hidden>
-    <div class="row heading">
-      <h1>Picked elements</h1>
-      <button id="reset-picked" class="secondary" disabled>Reset all</button>
-    </div>
-    <section class="card rule">
-      <h2>Hidden on websites</h2>
-      <p>Use Pick element in the popup to hide something on a page. Remove a rule here to show it again.</p>
-      <div class="row">
-        <input type="search" id="picked-search" placeholder="Search websites or selectors…" aria-label="Search websites or selectors">
-        <span class="muted" id="picked-count" role="status"></span>
+
+    <div id="scripts" hidden>
+      <div class="import-grid" data-library="script">
+      <section class="card">
+        <h2>User scripts</h2>
+        <p>Only import JavaScript you trust. It can read and change pages on the exact host below. Up to 1 MB.</p>
+        <input id="script-host" placeholder="www.example.org" aria-label="Exact script hostname" autocomplete="off" spellcheck="false">
+        <input hidden type="file" id="script-file" accept=".js,text/javascript">
+        <button class="primary" data-file="script" data-icon="upload">Import script</button>
+      </section>
+
       </div>
-      <ul id="cosmeticRules"></ul>
+      <section class="card library" data-library="script">
+      <div class="row"><h2>Installed scripts</h2><span id="script-total" class="muted"></span></div>
+      <p id="script-status" role="status"></p>
+      <ul id="script-items"></ul>
+            <p id="script-help" hidden>To run scripts, open Chrome’s Extensions page, choose Veyl → Details and turn on <b>Allow User Scripts</b>. Reload the extension and reopen Settings.</p>
     </section>
-  </div>
+    </div>
   <div id="logger" hidden>
     <div class="row heading">
-      <h1>Request log</h1>
+      <h2>Blocked requests</h2>
       <div class="row">
-          <button class="secondary" id="logger-live" aria-pressed="true" title="Automatically refresh log while visible">Live · On</button>
         <button class="secondary" id="logger-refresh" data-icon="refresh">Refresh</button>
         <button class="secondary" id="logger-clear">Clear log</button>
       </div>
     </div>
     <section class="card">
-        <p class="logger-description">Recent blocked requests. Choose a third-party domain to override filtering on its originating site.</p>
       <div class="logger-controls">
-          <input id="logger-search" type="search" placeholder="Search site, domain, URL or rule…" aria-label="Search request log" autocomplete="off" spellcheck="false">
+          <input id="logger-search" type="search" placeholder="Search domains, URLs or rules…" aria-label="Search request log" autocomplete="off" spellcheck="false">
           <select id="logger-site" aria-label="Filter log by originating site"><option value="">All sites</option></select>
         <select id="logger-category" aria-label="Filter log by category">
           <option value="all">All categories</option>
@@ -335,49 +375,11 @@
         </select>
           <select id="logger-type" aria-label="Filter log by resource type"><option value="">All resource types</option></select>
       </div>
-      <p class="muted" id="logger-count">Showing 0 entries</p>
+      <div class="row logger-info"><span class="muted" id="logger-count"></span><button id="log-settings">Log settings</button></div>
       <ul id="logger-list"></ul>
     </section>
   </div>
-  <div id="imports" hidden>
-    <div><h1>Imports</h1><p>Files stay on this device. Review each import before switching it on.</p></div>
-    <div class="import-grid">
-      <section class="card">
-        <h2>Filter lists</h2>
-        <p>Block requests using domains, hosts files or basic Adblock rules. Up to 8 MB per file.</p>
-        <details><summary>Supported rules</summary>
-          <p>One entry per line</p>
-          <code>ads.example.org<br>0.0.0.0 ads.example.org<br>||ads.example.org^<br>||ads.example.org^$third-party,domain=site.org<br>@@||allowed.example.org^$domain=site.org<br>||ads.example.org/banner$script,image<br>example.org##.promo-banner<br>example.org##.card:has-text(Sponsored):upward(1)<br>example.org##+js(set, canRunAds, true)<br>example.org##+js(aopr, adblockDetect)</code>
-          <p>Other advanced options are skipped. Subscribe to an HTTPS list URL or upload a local file.</p>
-        </details>
-        <div class="sub-row">
-          <input id="sub-url" type="url" placeholder="https://example.org/filters.txt" aria-label="Filter list HTTPS URL" autocomplete="off" spellcheck="false">
-          <button class="secondary" id="sub-add">Subscribe</button>
-        </div>
-        <input hidden type="file" id="list-file" accept=".txt,.hosts,.list,.adblock,text/plain">
-        <button class="primary" data-file="list" data-icon="upload">Import list</button>
-      </section>
-      <section class="card">
-        <h2>User scripts</h2>
-        <p>Only import JavaScript you trust. It can read and change pages on the exact host below. Up to 1 MB.</p>
-        <input id="script-host" placeholder="www.example.org" aria-label="Exact script hostname" autocomplete="off" spellcheck="false">
-        <input hidden type="file" id="script-file" accept=".js,text/javascript">
-        <button class="primary" data-file="script" data-icon="upload">Import script</button>
-      </section>
-    </div>
-    <section class="card">
-      <div class="row"><h2>Imported files</h2><span id="import-total" class="muted"></span></div>
-      <p id="import-status" role="status"></p>
-      <ul id="import-items"></ul>
-      <p id="script-help" hidden>To run scripts, open Chrome’s Extensions page, choose LumaBlock → Details and turn on <b>Allow User Scripts</b>. Reload the extension and reopen Settings.</p>
-    </section>
-  </div>
-  <div id="advanced" hidden>
-    <h1>Advanced</h1>
-    <div class="subnav" role="group" aria-label="Advanced tools">
-      <button id="show-controls" aria-pressed="true">Settings</button>
-      <button id="show-editor" aria-pressed="false">My filters</button>
-    </div>
+
     <div id="controls">
       <div class="toolbar">
         <input type="search" id="advanced-search" aria-label="Search advanced settings" placeholder="Search settings or keys…">
@@ -387,6 +389,14 @@
       <div class="row control-count"><span id="advanced-count" class="muted" role="status"></span><button id="restore-defaults">Restore defaults</button></div>
       <div id="advanced-rows"></div>
       <template id="extra-settings">
+      <div class="row setting">
+        <div><h3>Group repeated requests</h3><span class="muted">Combine identical requests in the log and show their frequency.</span></div>
+        <button class="switch" role="switch" aria-label="Group repeated requests" data-toggle="groupRequests" disabled></button>
+      </div>
+      <div class="row setting">
+        <div><h3>Show full URLs in the log</h3><span class="muted">Expand request addresses by default when full URL history is enabled.</span></div>
+        <button class="switch" role="switch" aria-label="Show full URLs in the log" data-toggle="showRequestUrls" disabled></button>
+      </div>
       <div class="row setting">
         <div><h3>Block third-party fonts</h3><span class="muted">Use fallback fonts. Some sites may lose icons.</span></div>
         <button class="switch" role="switch" aria-label="Block third-party fonts" data-toggle="thirdPartyFonts" disabled></button>
@@ -455,12 +465,6 @@
         <option value="light">Light</option>
         <option value="dark">Dark</option>
       </select>
-    </section>
-    <section class="card">
-      <div class="row">
-        <div><h3 id="tab-detail-label">Show tab details in the popup</h3><span class="muted">Show the blocked count and recent requests for this tab.</span></div>
-        <button id="tab-details" class="switch" role="switch" aria-labelledby="tab-detail-label" disabled></button>
-      </div>
     </section>
     <section class="card">
       <h2>Toolbar and filtering</h2>

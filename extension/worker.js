@@ -11,7 +11,7 @@ const alarm = 'check-lists'
 const tempAlarm = 'temp-expire'
 const FLUSH_DELAY = 250
 const NON_DNR_KEYS = new Set([
-  'logMode','pauseDuration','badgeMode','updateHours',
+  'groupRequests','showRequestUrls','logMode','pauseDuration','badgeMode','updateHours',
   'twitchPreview','twitchBanner','cosmetic','interstitials','strictPopups',
   'unwrapLinks','autoRejectCookies','nativeAds','ytHideShorts','ytClean',
   'sponsorBlock','fingerprint','autoUpdate','theme'
@@ -290,7 +290,7 @@ async function editImports(patch) {
   if (patch.kind === 'script') {
     const next = change(scripts, patch)
     if (patch.action === 'toggle' && patch.enabled && !await scriptsAllowed())
-      throw Error('Enable Allow User Scripts in the browser extension details, then reload LumaBlock.')
+      throw Error('Enable Allow User Scripts in the browser extension details, then reload Veyl.')
     await local.set({scripts: next, scriptHosts: next.filter(i => i.enabled).map(i => i.host)})
     return
   }
@@ -434,11 +434,14 @@ async function restrictHistory(mode) {
 
 async function pruneDeadTabSession() {
   const openIds = new Set((await chrome.tabs.query({})).map(t => String(t.id)))
-  const {tabCounts = {}, tabLogs} = await session.get(['tabCounts','tabLogs'])
+  const {tabCounts = {}, tabLogs, siteCounts = {}} = await session.get(['tabCounts','tabLogs','siteCounts'])
   const stale = (await logKeys()).filter(key => !openIds.has(key.slice('requests:'.length)))
   const changes = {}
   for (const id of Object.keys(tabCounts)) {
     if (!openIds.has(id)) { delete tabCounts[id]; changes.tabCounts = tabCounts }
+  }
+  for (const id of Object.keys(siteCounts)) {
+    if (!openIds.has(id)) { delete siteCounts[id]; changes.siteCounts = siteCounts }
   }
   // Migrate older shared logs only once, without touching unrelated tabs again.
   if (tabLogs) {
@@ -452,7 +455,26 @@ async function pruneDeadTabSession() {
 }
 
 // Chrome clears tab-specific action state when the main document changes.
+// Keep just the current hostname per open tab. Never retain a list of visited sites.
+const tabHosts = new Map()
+function webHost(url) {
+  try { return isWebUrl(url) ? new URL(url).hostname.toLowerCase().replace(/\.$/,'') : '' }
+  catch { return '' }
+}
 chrome.tabs.onUpdated.addListener((id, change) => {
+  if (change.url !== undefined) {
+    const host = webHost(change.url)
+    if (tabHosts.get(id) !== host) {
+      tabHosts.set(id,host)
+      serialize(async()=>{
+        const {siteCounts = {}} = await session.get('siteCounts')
+        if (siteCounts[id] && siteCounts[id].host !== host) {
+          delete siteCounts[id]
+          await session.set({siteCounts})
+        }
+      })
+    }
+  }
   if (change.status !== 'complete') return
   serialize(async () => {
     const {tabCounts = {}} = await session.get('tabCounts')
@@ -628,7 +650,7 @@ chrome.alarms.onAlarm.addListener(a => {
   }
 })
 
-let days = {}, tabs = {}, tabLogsBatch = {}, globalLogBatch = [], timer
+let days = {}, tabs = {}, siteBatch = {}, tabLogsBatch = {}, globalLogBatch = [], timer
 
 function hasPendingBatch() {
   return Object.keys(days).length > 0 || Object.keys(tabs).length > 0 ||
@@ -641,6 +663,9 @@ function record(category, id, host = '', url = '', ruleId = 0, site = '', resour
   day[category]++
   if (id >= 0) {
     tabs[id] = (tabs[id] || 0) + 1
+    const origin = site || tabHosts.get(id) || ''
+    const byHost = siteBatch[id] ??= new Map()
+    byHost.set(origin,(byHost.get(origin) || 0)+1)
     if (host && captureMode !== 'counts') {
       const entries = tabLogsBatch[id] ??= []
       if (entries.length >= 100) entries.splice(0,50)
@@ -662,9 +687,10 @@ function flush() {
     timer = undefined
   }
   if (!hasPendingBatch()) return Promise.resolve()
-  const increments = days, counts = tabs, logs = tabLogsBatch, globalEntries = globalLogBatch
+  const increments = days, counts = tabs, sites = siteBatch, logs = tabLogsBatch, globalEntries = globalLogBatch
   days = {}
   tabs = {}
+  siteBatch = {}
   tabLogsBatch = {}
   globalLogBatch = []
   return serialize(async () => {
@@ -672,12 +698,25 @@ function flush() {
     // Only fetch logs for tabs touched in this batch.
     captureMode ??= settings?.logMode
     const keep = settings?.logMode !== 'counts'
-    const keys = ['tabCounts']
+    const keys = ['tabCounts','siteCounts']
     if (keep && globalEntries.length) keys.push('globalLog')
     if (keep) keys.push(...Object.keys(logs).map(logKey))
     const stored = await session.get(keys)
     const tabCounts = stored.tabCounts || {}
-    const changes = {tabCounts}
+    const siteCounts = stored.siteCounts || {}
+    for (const [id,byHost] of Object.entries(sites)) {
+      const tab = Number(id)
+      if (!tabHosts.has(tab)) {
+        const current = await chrome.tabs.get(tab).catch(()=>null)
+        if (!current) continue
+        if (!tabHosts.has(tab)) tabHosts.set(tab,webHost(current.url))
+      }
+      const host = tabHosts.get(tab)
+      if (!host) continue
+      const previous = siteCounts[id]?.host === host ? siteCounts[id].count : 0
+      siteCounts[id] = {host,count:previous+(byHost.get(host)||0)+(byHost.get('')||0)}
+    }
+    const changes = {tabCounts,siteCounts}
     for (const [id, n] of Object.entries(counts)) tabCounts[id] = (tabCounts[id] || 0) + n
     if (keep) {
       for (const [id, entries] of Object.entries(logs)) {
@@ -707,20 +746,23 @@ dnr.onRuleMatchedDebug?.addListener(({rule, request}) => {
   }
   // An iframe's initiator may differ from the top site. Leave it unassigned.
   let site = ''
-  if (captureMode !== 'counts' && request.frameId === 0 && request.type !== 'main_frame' && isWebUrl(request.initiator)) {
+  if (request.frameId === 0 && request.type !== 'main_frame' && isWebUrl(request.initiator)) {
     try { site = new URL(request.initiator).hostname } catch {}
   }
   record(category, request.tabId, host, request.url, rule.ruleId, site, request.type)
 })
 
 chrome.tabs.onRemoved.addListener(id => {
+  tabHosts.delete(id)
+  delete siteBatch[id]
   delete tabs[id]
   delete tabLogsBatch[id]
   serialize(async () => {
-    const {tabCounts = {}} = await session.get('tabCounts')
-    if (id in tabCounts) {
+    const {tabCounts = {},siteCounts = {}} = await session.get(['tabCounts','siteCounts'])
+    if (id in tabCounts || id in siteCounts) {
       delete tabCounts[id]
-      await session.set({tabCounts})
+      delete siteCounts[id]
+      await session.set({tabCounts,siteCounts})
       await session.remove(logKey(id))
     }
   })
@@ -815,12 +857,12 @@ async function handle({type, patch, popup, tabId, host, minutes, selector, data,
   if (type === 'state') {
     await ensureInitialized()
     if (hasPendingBatch()) await flush()
-    const keys = popup ? ['settings','filters','stats','showTabDetails'] : ['settings','filters','stats','cosmeticRules','listInfo','showTabDetails']
-    let {settings, filters, stats, cosmeticRules = {}, listInfo = [], showTabDetails = false} =
+    const keys = popup ? ['settings','filters','stats'] : ['settings','filters','stats','cosmeticRules','listInfo']
+    let {settings, filters, stats, cosmeticRules = {}, listInfo = []} =
       await local.get(keys)
     if (!settings || !filters) {
       await ensureInitialized(true)
-      ;({settings, filters, stats, cosmeticRules = {}, listInfo = [], showTabDetails = false} =
+      ;({settings, filters, stats, cosmeticRules = {}, listInfo = []} =
         await local.get(keys))
     }
     let {active: activeTemp, expired} = await readTempAllow()
@@ -836,8 +878,8 @@ async function handle({type, patch, popup, tabId, host, minutes, selector, data,
         return latest.active
       })
     }
-    const tabState = Number.isInteger(tabId) && (!popup || showTabDetails)
-      ? await session.get(['tabCounts',logKey(tabId)]) : {}
+    const tabState = Number.isInteger(tabId)
+      ? await session.get(popup ? ['siteCounts'] : ['siteCounts','tabCounts',logKey(tabId)]) : {}
     let currentHost = ''
     if (Number.isInteger(tabId)) {
       const reply = await chrome.tabs.sendMessage(tabId, {type: 'hostname'}, {frameId: 0}).catch(() => '')
@@ -852,9 +894,10 @@ async function handle({type, patch, popup, tabId, host, minutes, selector, data,
     const tempEntry = currentHost ? activeTemp.find(e => currentHost === e.host || currentHost.endsWith('.' + e.host)) : null
     const health = popup ? undefined : await buildHealth(settings, filters, listInfo)
     return {
-      settings, picking:picking(tabId), showTabDetails, filters: popup ? undefined : filters, stats: safeStats(stats), cosmeticRules, host: currentHost,
+      settings, picking:picking(tabId), filters: popup ? undefined : filters, stats: safeStats(stats), cosmeticRules, host: currentHost,
       allowedBy: exception(currentHost, settings),
       tempUntil: tempEntry?.until || 0, tempHost: tempEntry?.host || '',
+      siteCount: tabState.siteCounts?.[tabId]?.host === currentHost ? tabState.siteCounts[tabId].count : 0,
       tabCount: tabState.tabCounts?.[tabId] || 0, tabLog: tabState[logKey(tabId)] || [],
       health
     }
@@ -1076,12 +1119,13 @@ async function handle({type, patch, popup, tabId, host, minutes, selector, data,
     }
     days = {}
     tabs = {}
+    siteBatch = {}
     tabLogsBatch = {}
     globalLogBatch = []
     await serialize(async () => {
       const {tabCounts = {}} = await session.get('tabCounts')
       await clearHistory()
-      await session.set({tabCounts: {}})
+      await session.set({tabCounts: {}, siteCounts: {}})
       await local.set({stats: emptyStats()})
       await updateBadges(tabCounts, false)
     })

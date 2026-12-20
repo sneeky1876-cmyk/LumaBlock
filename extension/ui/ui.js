@@ -9,16 +9,17 @@ const short = new Intl.NumberFormat(undefined, {notation:'compact', maximumFract
 const labels = {ads:'Ads', trackers:'Trackers', popups:'Pop-ups', custom:'Custom', extended:'Extended', scams:'Scams'}
 const keys = Object.keys(labels)
 const sum = counts => keys.reduce((n,k) => n + (counts[k] || 0), 0)
-const filterCategories = {
-  ads: {label:'Ads', cls:'ads', order:0},
-  trackers: {label:'Trackers', cls:'trackers', order:1},
-  extended: {label:'Extended', cls:'extended', order:2},
-  popupHosts: {label:'Pop-ups', cls:'popups', order:3},
-  scams: {label:'Scams', cls:'scams', order:4},
-  annoyances: {label:'Annoyances', cls:'annoyances', order:5},
-  unbreak: {label:'Unbreak', cls:'custom', order:6}
+const filterGroups = {
+  standard:'Standard', ads:'Ads', trackers:'Privacy', scams:'Malware & security',
+  annoyances:'Annoyances', popupHosts:'Pop-ups', extended:'Extended protection',
+  regional:'Regions & languages', unbreak:'Compatibility', other:'Other'
 }
-const sourceCategory = new Map(sources.map(([title, category], idx) => [title, {category, idx}]))
+const sourceCategory = new Map(sources.map(([title, category, url]) => {
+  if (title==='EasyList' || title==='EasyPrivacy' || title.startsWith('Peter Lowe')) category='standard'
+  if (title==='EasyList Germany') category='regional'
+  return [title, {category,url}]
+}))
+const openGroups = new Set(['standard','ads'])
 function formatBytes(bytes) {
   if (!Number.isFinite(bytes) || bytes < 0) return '0 B'
   if (bytes < 1024) return bytes + ' B'
@@ -92,10 +93,10 @@ function chart(stats) {
     col.onmouseenter = col.onfocus = () => show(counts, date)
     col.onmouseleave = col.onblur = () => show(totals)
   }
-  $('lifetime').textContent = popup ? short.format(sum(stats.total))+' blocked all time' : format(sum(stats.total))
+  $('lifetime').textContent = format(sum(stats.total))
 }
 
-let tabId, state, timer, request = 0, loggerEntries = [], disabledInFlight = 0, localDisabled = null
+let activeUrl, tabId, state, timer, request = 0, loggerEntries = [], disabledInFlight = 0, localDisabled = null
 function renderFilterLists(filters, settings) {
   if (popup || !filters?.counts) return
   const list = $('builtin-filters')
@@ -107,51 +108,69 @@ function renderFilterLists(filters, settings) {
   if ($('enable-all-filters')) $('enable-all-filters').disabled = disabledSet.size === 0
 
   const query = ($('filter-search')?.value || '').trim().toLowerCase()
-  const catFilter = $('filter-category')?.value || 'all'
-  const enriched = allEntries.map(([title, count], fallbackIdx) => {
-    const info = sourceCategory.get(title)
-    const category = info?.category || ''
-    const meta = filterCategories[category] || (category ? {label:category[0].toUpperCase() + category.slice(1), cls:'custom', order:99} : null)
-    return {title, count, category, meta, order:meta?.order ?? 99, idx:info?.idx ?? (1000 + fallbackIdx)}
-  })
-  enriched.sort((a, b) => a.order - b.order || a.idx - b.idx)
-
-  const filtered = enriched.filter(item => {
-    if (catFilter !== 'all' && item.category !== catFilter) return false
-    if (!query) return true
-    return item.title.toLowerCase().includes(query) ||
-      (item.meta?.label || '').toLowerCase().includes(query)
-  })
-
+  const focused = document.activeElement?.dataset.source
   list.replaceChildren()
-  if (!filtered.length) {
-    element('li', list, 'No matching filter lists.', 'muted')
-    return
+  for (const [id,label] of Object.entries(filterGroups)) {
+    const group = allEntries.filter(([title]) => (sourceCategory.get(title)?.category || 'other') === id)
+    const matches = group.filter(([title]) => (label+' '+title).toLowerCase().includes(query))
+    if (!matches.length) continue
+    const li = element('li',list,'','filter-group')
+    const details = element('details',li)
+    details.open = Boolean(query) || openGroups.has(id)
+    const summary = element('summary',details,label)
+    element('span',summary,group.filter(([title])=>!disabledSet.has(title)).length+'/'+group.length,'muted')
+    details.ontoggle = () => {
+      if (!query && details.isConnected) {
+        if (details.open) openGroups.add(id)
+        else openGroups.delete(id)
+        updateExpandLabel()
+      }
+    }
+    for (const [title,count] of matches.sort(([a],[b])=>a.localeCompare(b))) {
+      const row = element('div',details,'','filter-row')
+      const name = element('label',row)
+      const box = element('input',name)
+      box.type='checkbox'
+      box.dataset.source=title
+      box.checked=!disabledSet.has(title)
+      name.append(title)
+      const url = sourceCategory.get(title)?.url
+      if (url) {
+        const link = element('a',row,'','source-link')
+        link.href=url
+        link.target='_blank'
+        link.rel='noopener noreferrer'
+        link.title='View source for '+title
+        link.setAttribute('aria-label',link.title)
+        link.innerHTML='<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M3 10 12 3l9 7v11h-7v-7h-4v7H3z"/></svg>'
+      }
+      element('span',row,format(count),'muted').title='Imported entries'
+      box.onchange=()=>{
+        if (!state) return
+        const next=new Set(localDisabled ?? state.settings.disabledFilters)
+        if (box.checked) next.delete(title)
+        else next.add(title)
+        saveSelection([...next])
+      }
+      if (focused===title) box.focus({preventScroll:true})
+    }
   }
-  for (const {title, count, meta} of filtered) {
-    const checked = !disabledSet.has(title)
-    const li = element('li', list, '', 'row filter-row')
-    const info = element('div', li, '', 'grow')
-    const titleRow = element('div', info, '', 'filter-title-row')
-    element('h3', titleRow, title)
-    if (meta) element('span', titleRow, meta.label, 'filter-badge ' + meta.cls)
-    element('span', info, format(count) + ' rules', 'muted')
-    const sw = element('button', li, '', 'switch')
-    sw.setAttribute('role', 'switch')
-    sw.setAttribute('aria-label', 'Enable ' + title)
-    sw.setAttribute('aria-checked', String(checked))
-    sw.onclick = () => {
-      if (!state) return
-      const next = new Set(localDisabled ?? state.settings.disabledFilters ?? [])
-      if (next.has(title)) next.delete(title)
-      else next.add(title)
-      localDisabled = [...next]
-      sw.setAttribute('aria-checked', String(!next.has(title)))
-      if ($('enable-all-filters')) $('enable-all-filters').disabled = next.size === 0
-      disabledInFlight++
-      set({disabledFilters: localDisabled}).finally(() => {
-        if (--disabledInFlight === 0) localDisabled = null
-      })
+  if (!list.children.length) element('li',list,'No matching filter lists.','muted')
+  $('expand-groups').hidden=!!query
+  updateExpandLabel()
+}
+function updateExpandLabel() {
+  $('expand-groups').textContent=$('builtin-filters').querySelector('details:not([open])')?'Expand all':'Collapse all'
+}
+async function saveSelection(disabledFilters) {
+  localDisabled=disabledFilters
+  disabledInFlight++
+  renderFilterLists(state.filters,state.settings)
+  try { await set({disabledFilters}) }
+  finally {
+    if (--disabledInFlight===0) {
+      localDisabled=null
+      renderFilterLists(state.filters,state.settings)
     }
   }
 }
@@ -313,7 +332,7 @@ function updateLogOptions(id, values, placeholder) {
   select.replaceChildren(new Option(placeholder, ''), ...options.map(value => new Option(value === '?' ? 'Unknown' : value, value)))
   select.value = previous
 }
-let renderedLogger, loggerLive = true, loggerLoading = false, loggerRevision = 0
+let renderedLogger, loggerLoading = false, loggerRevision = 0
 function renderLogger() {
   if (popup) return
   const list = $('logger-list')
@@ -324,7 +343,7 @@ function renderLogger() {
   const catFilter = $('logger-category')?.value || 'all'
   const siteFilter = $('logger-site').value, typeFilter = $('logger-type').value
   const fingerprint = JSON.stringify([loggerEntries, query, catFilter, siteFilter, typeFilter,
-    state?.settings.siteRules, state?.settings.logMode])
+    state?.settings.siteRules, state?.settings.logMode, state?.settings.groupRequests, state?.settings.showRequestUrls])
   if (fingerprint === renderedLogger) return
   renderedLogger = fingerprint
   const filtered = loggerEntries.filter(entry => {
@@ -344,16 +363,37 @@ function renderLogger() {
     element('li', list, state?.settings.logMode === 'counts' ? 'Only counts are saved. Change request history in Preferences to see requests.' : loggerEntries.length ? 'No matching requests.' : 'No blocked requests recorded yet.', 'muted')
     return
   }
+  const groups = new Map()
   for (const entry of filtered) {
+    const key = state?.settings.groupRequests === false ? groups.size : JSON.stringify([entry.site,entry.host,entry.category,entry.resourceType,entry.ruleId,entry.url])
+    if (groups.has(key)) groups.get(key).repeats++
+    else groups.set(key, {...entry,repeats:1})
+  }
+  $('logger-count').textContent = format(filtered.length) + ' of ' + format(loggerEntries.length) + ' requests' +
+    (groups.size < filtered.length ? ' · ' + format(groups.size) + ' unique' : '')
+  for (const entry of groups.values()) {
     const li = element('li', list, '', 'logger-row')
     const timeStr = entry.time ? new Date(entry.time).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit',second:'2-digit'}) : ''
     element('span', li, timeStr, 'logger-time')
     element('span', li, labels[entry.category] || entry.category || 'Other', 'logger-badge ' + (entry.category || ''))
     const target = element('div', li, '', 'logger-target')
-    element('div', target, entry.host || '(unknown)', 'log-host')
+    const name = element('div', target, entry.host || '(unknown)', 'log-host')
+    if (entry.repeats > 1) element('span', name, '×' + entry.repeats, 'repeat-count')
     const meta = [entry.site || 'Unknown site', entry.resourceType, entry.ruleId ? 'Rule ' + entry.ruleId : ''].filter(Boolean)
     element('span', target, meta.join(' · '), 'logger-meta muted')
-    if (entry.url) element('span', target, entry.url, 'logger-url muted').title = entry.url
+    if (entry.url) {
+      const url = element('span', target, entry.url, 'logger-url muted')
+      url.hidden = !state?.settings.showRequestUrls
+      const reveal = element('button',target,'','log-reveal')
+      reveal.setAttribute('aria-label','View request URL for '+entry.host)
+      const toggle = () => {
+        reveal.textContent = url.hidden ? 'URL +' : 'URL −'
+        reveal.setAttribute('aria-expanded',String(!url.hidden))
+      }
+      reveal.onclick = () => { url.hidden = !url.hidden; toggle() }
+      target.querySelector('.logger-meta').append(reveal)
+      toggle()
+    }
     const actions = element('div', li, '', 'logger-actions')
     const scoped = scopedRequest(entry)
     if (scoped && state) {
@@ -460,7 +500,7 @@ async function refresh() {
     const next = await send({type:'state', tabId, popup})
     if (ticket !== request) return
     if (next.error) throw Error(next.error)
-    const {settings, host, allowedBy, tempUntil, tempHost, tabCount, tabLog=[], cosmeticRules={}, filters, stats, health} = next
+    const {settings, host, allowedBy, tempUntil, tempHost, cosmeticRules={}, filters, stats, health} = next
     document.documentElement.dataset.theme = settings.theme
     document.body.classList.toggle('paused', !settings.enabled)
     if (JSON.stringify(state?.settings) !== JSON.stringify(settings)) renderAdvanced?.(settings)
@@ -483,11 +523,29 @@ async function refresh() {
         $('preset-status').classList.toggle('custom-preset', !matchedPreset)
       }
     }
-    if (JSON.stringify(state?.stats) !== JSON.stringify(stats)) chart(stats)
+    if (!popup && JSON.stringify(state?.stats) !== JSON.stringify(stats)) chart(stats)
     if (popup) {
       $('host').textContent = $('host').title = host || 'Unavailable here'
       $('site').disabled = !settings.enabled || !host
-      $('site-settings').disabled = $('site-requests').disabled = !host
+      for (const [id, value] of [['site-count',host ? next.siteCount : null],['lifetime',sum(stats.total)]]) {
+        const label = value == null ? '–' : format(value)
+        $(id).textContent = label.length > 10 ? short.format(value) : label
+        $(id).title = label
+      }
+      if (!state || state.host !== host) {
+        const icon = $('favicon')
+        const initial = $('initial')
+        initial.textContent = host?.replace(/^www\./,'')[0]?.toUpperCase() || '–'
+        initial.hidden = false
+        icon.hidden = true
+        if (host && activeUrl && new URL(activeUrl).hostname === host) {
+          const url = new URL(chrome.runtime.getURL('/_favicon/'))
+          url.searchParams.set('pageUrl',activeUrl)
+          url.searchParams.set('size','32')
+          icon.onload = () => { icon.hidden = false; initial.hidden = true }
+          icon.src = url.href
+        } else icon.removeAttribute('src')
+      }
       const tempActive = tempUntil > Date.now()
       const minsLeft = tempActive ? Math.max(1, Math.ceil((tempUntil - Date.now()) / 60000)) : 0
       $('site').setAttribute('aria-checked', !!host && settings.enabled && !allowedBy && !tempActive)
@@ -495,7 +553,7 @@ async function refresh() {
         !settings.enabled ? 'Global protection paused' :
         allowedBy ? 'Paused on ' + allowedBy :
         tempActive ? 'Paused for ' + minsLeft + 'm on ' + tempHost :
-        next.showTabDetails ? format(tabCount) + ' blocked in this tab' : 'Protection active'
+        'Protection active'
       $('temp-pause').disabled = !settings.enabled || !host || !!allowedBy
       $('temp-pause').textContent = tempActive ? 'Resume now' : 'Pause for '+pauseMinutes(settings)+' min'
       $('temp-pause').title = tempActive ? 'Resume protection on '+tempHost :
@@ -504,35 +562,6 @@ async function refresh() {
       $('pick').setAttribute('aria-pressed',String(!!next.picking))
       $('pick-label').textContent = next.picking ? 'Picking… Cancel' : 'Pick element'
       $('pick').title = next.picking ? 'Cancel picking (Esc)' : 'Hide an element on this site'
-      const currentLog = tabLog.filter(entry => !entry.site || entry.site === host)
-      $('log-card').hidden = !currentLog.length
-      if (currentLog.length) {
-        $('log-summary').textContent = 'Recent blocks on this tab (' + currentLog.length + ')'
-        if (JSON.stringify(state?.tabLog) !== JSON.stringify(tabLog) ||
-            state?.host !== host || JSON.stringify(state?.settings?.siteRules) !== JSON.stringify(settings.siteRules)) {
-          $('tab-log').replaceChildren()
-          const seen = new Map()
-          for (const entry of currentLog) {
-            const scope = scopedRequest(entry)
-            const key = entry.host + '|' + entry.category + '|' + (scope ? scope.site : '')
-            const existing = seen.get(key)
-            seen.set(key, {entry, scope, count:(existing?.count || 0) + 1})
-          }
-          for (const {entry,scope,count} of seen.values()) {
-            const {host:blockedHost,category:cat} = entry
-            const li = element('li', $('tab-log'), '', 'row log-item')
-            const info = element('div', li, '', 'grow')
-            element('div', info, blockedHost, 'log-host')
-            element('span', info, (labels[cat] || cat) + (count > 1 ? ' × ' + count : ''), 'muted')
-            if (scope) {
-              const {site,target} = scope
-              const allowed = exactRule(site, target, settings) === 'allow'
-              const button = element('button', li, allowed ? 'Allowed · Undo' : 'Allow on site')
-              button.onclick = () => changeSiteRule(site, target, allowed ? 'inherit' : 'allow')
-            }
-          }
-        }
-      }
     } else {
       $('today').textContent = new Date().toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric'})
       renderHealth(health, settings.enabled)
@@ -544,10 +573,8 @@ async function refresh() {
         loggerEntries = []
         renderedLogger = undefined
         $('logger-list').replaceChildren()
-        if (loggerLive && !$('logger').hidden) loadLogger()
+        if (!$('logger').hidden) loadLogger()
       }
-      $('tab-details').disabled = false
-      $('tab-details').setAttribute('aria-checked',String(next.showTabDetails))
       if (filters) {
         $('filters').textContent = format(filters.ads || 0) + ' ad domains · ' + format(filters.trackers || 0) + ' tracker domains'
         if (filters.counts) {
@@ -612,20 +639,13 @@ for (const toggle of document.querySelectorAll('[data-toggle]')) {
   toggle.onclick = () => set({[key]:!state.settings[key]})
 }
 if (popup) {
-  tabId = (await chrome.tabs.query({active:true,currentWindow:true}))[0]?.id
+  const [tab] = await chrome.tabs.query({active:true,currentWindow:true})
+  tabId = tab?.id
+  activeUrl = tab?.url
   chrome.runtime.onMessage.addListener(message=>{
     if (message.type==='pickerState' && message.tabId===tabId) refresh()
   })
   $('options').onclick = () => chrome.runtime.openOptionsPage()
-  function openSitePage(section) {
-    const url = new URL(chrome.runtime.getURL('ui/options.html'))
-    if (state?.host) url.searchParams.set('site', state.host)
-    url.hash = section
-    chrome.tabs.create({url:url.href})
-  }
-  $('site-settings').onclick = () => openSitePage('rules')
-  $('site-requests').onclick = () => openSitePage('logger')
-  $('reload').onclick = async () => { if (tabId != null) await chrome.tabs.reload(tabId); window.close() }
   $('site').onclick = () => {
     const {host, allowedBy, tempUntil, tempHost, settings:{allowlist}} = state
     if (tempUntil > Date.now()) return mutate({type:'tempResume', host:tempHost}, 'Protection resumed. Reload to apply.')
@@ -656,13 +676,13 @@ if (popup) {
   function syncLoggerLive() {
     clearInterval(loggerTimer)
     loggerTimer = undefined
-    if (loggerLive && !$('logger').hidden && !document.hidden) {
+    if (!$('logger').hidden && !document.hidden) {
       loggerTimer = setInterval(loadLogger, 1500)
     }
   }
   document.addEventListener('visibilitychange', () => {
     syncLoggerLive()
-    if (!document.hidden && loggerLive) loadLogger()
+    if (!document.hidden) loadLogger()
   })
   const startSite = validHost(new URLSearchParams(location.search).get('site'))
   if (startSite) {
@@ -696,12 +716,19 @@ if (popup) {
   const navigate = () => {
     menu(false)
     const links = Array.from(document.querySelectorAll('nav a'))
-    const active = links.find(a => a.hash === location.hash) || links[0]
+    const tools = Array.from(document.querySelectorAll('.subnav a'))
+    const route = location.hash === '#imports' ? '#filter-lists' : location.hash
+    const tool = tools.find(a => a.hash === route)
+    const active = links.find(a => a.hash === (tool ? '#advanced' : route)) || links[0]
+    for (const link of tools) {
+      link.setAttribute('aria-current', link === tool ? 'page' : 'false')
+      $(link.hash === '#advanced' ? 'controls' : link.hash.slice(1)).hidden = link !== tool
+    }
     for (const link of links) {
       link.setAttribute('aria-current', link === active ? 'page' : 'false')
       $(link.hash.slice(1)).hidden = link !== active
     }
-    $('hint').hidden = !['#protection','#security','#rules','#advanced'].includes(active.hash)
+    $('hint').hidden = !['#protection','#security','#rules','#advanced'].includes(route)
     if (active.hash === '#advanced' && !loadingAdvanced) {
       loadingAdvanced = import('./advanced.js').then(module => {
         renderAdvanced = module.advanced(set,notify)
@@ -709,7 +736,7 @@ if (popup) {
       }).catch(error => { loadingAdvanced = null; notify(error.message) })
     }
     renderPicked()
-    if (active.hash === '#logger') loadLogger()
+    if (route === '#logger') loadLogger()
     syncLoggerLive()
     window.scrollTo(0,0)
   }
@@ -723,14 +750,13 @@ if (popup) {
     }
   }
   if ($('run-security-check')) $('run-security-check').onclick = runSecurityCheck
-  if ($('logger-live')) {
-    $('logger-live').onclick = () => {
-      loggerLive = !loggerLive
-      $('logger-live').setAttribute('aria-pressed', String(loggerLive))
-      $('logger-live').textContent = loggerLive ? 'Live · On' : 'Live · Paused'
-      if (loggerLive) loadLogger()
-      syncLoggerLive()
-    }
+  $('log-settings').onclick = async () => {
+    location.hash='advanced'
+    await loadingAdvanced
+    $('advanced-search').value=''
+    if ($('changed-only').getAttribute('aria-pressed')==='true') $('changed-only').click()
+    $('advanced-group').value='Request log'
+    $('advanced-group').dispatchEvent(new Event('change'))
   }
   $('logger-refresh').onclick = loadLogger
   $('logger-clear').onclick = async () => {
@@ -747,12 +773,8 @@ if (popup) {
   $('logger-category').onchange = renderLogger
   $('logger-site').onchange = renderLogger
   $('logger-type').onchange = renderLogger
-  $('version').textContent = 'LumaBlock v' + chrome.runtime.getManifest().version
+  $('version').textContent = 'Veyl v' + chrome.runtime.getManifest().version
   $('manage').onclick = () => { location.hash = 'protection' }
-  $('tab-details').onclick = async () => {
-    try { await chrome.storage.local.set({showTabDetails: !state.showTabDetails}) }
-    catch (error) { notify(error.message) }
-  }
   for (const [key,values] of Object.entries(choices)) {
     $(key).onchange = e => set({[key]:typeof values[0] === 'number' ? Number(e.target.value) : e.target.value})
   }
@@ -768,7 +790,7 @@ if (popup) {
       const url = URL.createObjectURL(blob)
       const a = document.createElement('a')
       a.href = url
-      a.download = 'lumablock-backup.json'
+      a.download = 'veyl-backup.json'
       a.click()
       URL.revokeObjectURL(url)
       notify('Settings exported')
@@ -789,21 +811,21 @@ if (popup) {
     await mutate({type:'update'},'Filters updated')
     $('update').disabled = $('update-filters').disabled = false
   }
-  if ($('enable-all-filters')) {
-    $('enable-all-filters').onclick = () => {
-      localDisabled = []
-      disabledInFlight++
-      mutate({type:'set', patch:{disabledFilters:[]}}, 'All filter lists enabled').finally(() => {
-        if (--disabledInFlight === 0) localDisabled = null
-      })
-    }
+  $('add-list').onclick=()=>{
+    const form=$('list-form')
+    form.hidden=!form.hidden
+    $('add-list').setAttribute('aria-expanded',String(!form.hidden))
+    if (!form.hidden) $('sub-url').focus()
   }
-  if ($('filter-search')) {
-    $('filter-search').oninput = () => state && renderFilterLists(state.filters, state.settings)
+  $('filter-search').oninput=()=>state && renderFilterLists(state.filters,state.settings)
+  $('expand-groups').onclick=()=>{
+    const expand=!!$('builtin-filters').querySelector('details:not([open])')
+    for (const el of $('builtin-filters').querySelectorAll('details')) el.open=expand
+    openGroups.clear()
+    if (expand) for (const id of Object.keys(filterGroups)) openGroups.add(id)
+    updateExpandLabel()
   }
-  if ($('filter-category')) {
-    $('filter-category').onchange = () => state && renderFilterLists(state.filters, state.settings)
-  }
+  $('enable-all-filters').onclick=()=>state && saveSelection([])
   for (const form of document.querySelectorAll('form[data-list]')) {
     form.onsubmit = async e => {
       e.preventDefault()
@@ -821,7 +843,7 @@ chrome.storage.local.onChanged.addListener(changes => {
   if (!popup && document.hidden) return
   // Statistics arrive in batches. Avoid fetching settings, rules and diagnostics
   // or rebuilding the options dashboard just to update the chart.
-  if (state && (!popup || !state.showTabDetails) && changes.stats?.newValue && Object.keys(changes).length === 1) {
+  if (state && !popup && changes.stats?.newValue && Object.keys(changes).length === 1) {
     chart(changes.stats.newValue)
     state.stats = changes.stats.newValue
     return

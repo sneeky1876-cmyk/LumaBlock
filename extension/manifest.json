@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
-  "name": "LumaBlock",
-  "version": "0.24.0",
+  "name": "Veyl",
+  "version": "0.25.0",
   "minimum_chrome_version": "145",
   "description": "Block ads, trackers and intrusive pop-ups with local controls and private statistics.",
   "icons": {
@@ -12,7 +12,7 @@
   },
   "action": {
     "default_popup": "ui/popup.html",
-    "default_title": "LumaBlock"
+    "default_title": "Veyl"
   },
   "options_page": "ui/options.html",
   "background": {
@@ -20,6 +20,7 @@
     "type": "module"
   },
   "permissions": [
+    "favicon",
     "userScripts",
     "scripting",
     "storage",

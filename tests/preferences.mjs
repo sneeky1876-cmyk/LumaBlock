@@ -18,7 +18,7 @@ try {
  const errors=[]
  ctx.on('weberror',e=>errors.push(e.error().message))
  await ui.goto(new URL('/ui/options.html#preferences',w.url()).href)
- await ui.waitForSelector('#tab-details:enabled')
+ await ui.waitForFunction(()=>document.querySelector('#status').textContent==='Active')
  const send=msg=>ui.evaluate(m=>chrome.runtime.sendMessage(m),msg)
  const get=()=>send({type:'state'})
  const choose=async(key,value)=>{
@@ -29,7 +29,7 @@ try {
  await choose('pauseDuration',60)
  await choose('updateHours',48)
  await ui.reload()
- await ui.waitForSelector('#tab-details:enabled')
+ await ui.waitForFunction(()=>document.querySelector('#status').textContent==='Active')
  assert.equal(await ui.inputValue('#pauseDuration'),'60')
  assert.equal(await ui.inputValue('#updateHours'),'48')
  await ui.screenshot({path:'output/preferences.png',animations:'disabled',fullPage:true})
@@ -120,7 +120,7 @@ try {
    await a.waitForSelector('#lumablock-picker-host',{state:'detached'})
    await delay(350)
    assert.equal(await w.evaluate(()=>frames.at(-1)),'default')
-   assert.equal(await w.evaluate(tabId=>chrome.action.getTitle({tabId}),target.id),'LumaBlock')
+   assert.equal(await w.evaluate(tabId=>chrome.action.getTitle({tabId}),target.id),'Veyl')
  }
  await start()
  await delay(550)

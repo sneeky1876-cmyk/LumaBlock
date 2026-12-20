@@ -119,6 +119,7 @@ try {
   await set({disabledFilters:[]})
   assert.ok((await match(extra)).includes(7))
   console.log('PASS 24 subscriptions, scoped pixel filters and extended toggle')
+  await ui.click('nav [href="#advanced"]')
   await ui.click('[href="#rules"]')
   const add = async (key,value)=>{
     const input=ui.locator('form[data-list='+key+'] input')
@@ -163,14 +164,14 @@ try {
   await until(()=>ui.evaluate(()=>chrome.extension.getViews({type:'popup'})[0]?.document.querySelector('#host')?.textContent==='www.site.test'))
   const popupDetails = () => ui.evaluate(()=>{
     const doc = chrome.extension.getViews({type:'popup'})[0].document
-    return {hidden:doc.querySelector('#log-card').hidden, status:doc.querySelector('#site-status').textContent}
+    return {removed:!doc.querySelector('#reload,#chart,#site-settings,#site-requests,#legend,#log-card'),
+      status:doc.querySelector('#site-status').textContent, site:doc.querySelector('#site-count').textContent,
+      total:doc.querySelector('#lifetime').textContent}
   })
-  assert.deepEqual(await popupDetails(), {hidden:true,status:'Protection active'})
-  await ui.evaluate(()=>document.querySelector('#tab-details').click())
-  await until(async()=>!(await popupDetails()).hidden)
-  assert.match((await popupDetails()).status,/blocked in this tab/)
-  await ui.evaluate(()=>chrome.storage.local.set({showTabDetails:false}))
-  await until(async()=>(await popupDetails()).hidden)
+  const info=await popupDetails()
+  assert.ok(info.removed)
+  assert.equal(info.status,'Protection active')
+  assert.ok(Number(info.site)>0 && Number(info.total)>=Number(info.site))
   const toggleSite = ()=>ui.evaluate(()=>chrome.extension.getViews({type:'popup'})[0].document.querySelector('#site').click())
   await toggleSite()
   await until(async()=> (await state()).settings.allowlist.includes('www.site.test'))
@@ -181,7 +182,7 @@ try {
   console.log('PASS actual toolbar popup, hostname and both toggle directions')
   const popup = await context.newPage()
   await popup.goto(base+'popup.html')
-  await popup.waitForSelector('#chart button')
+  await popup.waitForSelector('#site-count')
   await delay(400)
   await popup.locator('body').screenshot({path:'output/popup.png'})
   const last = (await state()).filters.updated

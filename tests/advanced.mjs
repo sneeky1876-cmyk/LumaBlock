@@ -75,7 +75,7 @@ try {
    assert.equal(extra,0,href)
  }
  await page.goto(new URL('popup.html',url).href)
- await page.waitForSelector('#sum')
+ await page.waitForSelector('#site-count')
  assert.ok(await page.evaluate(()=>document.body.scrollHeight<=600))
  assert.deepEqual(errors,[])
  await capture('ui-popup')
