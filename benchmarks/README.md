@@ -1,5 +1,7 @@
 # VeltGuard performance and protection benchmarks
 
+[Historical reference sheet with updated CPU measurements](reference-sheet.html) · [Download standalone HTML](https://github.com/sneeky1876-cmyk/LumaBlock/releases/download/v1.0.0/VeltGuard-reference-sheet.html). The audited rerun documents the limitations of the historical figures.
+
 Chromium Manifest V3 · 2026-12-20 · Default settings · 336 live visits · 140 measured local page loads
 
 [Ten-run audit of the original sheet](recheck/) · **Scope.** This project-maintained test covers six products plus a control. Each profile gets 172 protection and 20 integrity checks. The index is specific to these fixtures. It cannot establish the fraction of ads blocked on the web or prove interruption-free streaming.
