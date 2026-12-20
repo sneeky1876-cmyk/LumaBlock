@@ -3,16 +3,16 @@
 The EasyList authors (https://easylist.to/) created the original
 [EasyList](https://easylist.to/easylist/easylist.txt) and
 [EasyPrivacy](https://easylist.to/easylist/easyprivacy.txt) subscriptions.
-LumaBlock uses both under the GNU General Public License, version 3 or later,
+VeltGuard uses both under the GNU General Public License, version 3 or later,
 as permitted by the [upstream licence](https://easylist.to/pages/licence.html).
 See the project LICENSE for the GNU GPL v3 text.
 
-LumaBlock extracted plain domain rules, normalized hostnames, removed
+VeltGuard extracted plain domain rules, normalized hostnames, removed
 duplicates and sorted them into the two arrays in domains.json. The file's
 `updated` field records the modification date in milliseconds since the Unix
 epoch (UTC). These subsets are distributed under the GNU GPL v3 or later,
 without warranty. The transformation source is in extension/filters.js and
-scripts/refresh.mjs in the LumaBlock source tree.
+scripts/refresh.mjs in the VeltGuard source tree.
 
 
 Additional subscriptions in version 0.2.0
@@ -21,7 +21,7 @@ Additional subscriptions in version 0.2.0
 - HaGeZi [Multi PRO](https://raw.githubusercontent.com/hagezi/dns-blocklists/main/adblock/pro.txt). [GPLv3](https://github.com/hagezi/dns-blocklists/blob/main/LICENSE).
 - Stephan van Ruth [oisd big](https://big.oisd.nl/). [GPLv3](https://github.com/sjhgvr/oisd/blob/main/LICENSE).
 
-The same extraction, normalization and deduplication apply to these subscriptions. LumaBlock also preserves third-party-only domain rules from EasyList, EasyPrivacy and the three AdGuard feeds in separate arrays. The combined snapshot is distributed under GPLv3.
+The same extraction, normalization and deduplication apply to these subscriptions. VeltGuard also preserves third-party-only domain rules from EasyList, EasyPrivacy and the three AdGuard feeds in separate arrays. The combined snapshot is distributed under GPLv3.
 
 Version 0.4.0 adds HaGeZi’s [Fake](https://raw.githubusercontent.com/hagezi/dns-blocklists/main/adblock/fake.txt) and [Pop-Up Ads](https://raw.githubusercontent.com/hagezi/dns-blocklists/main/adblock/popupads.txt) under the same [GPLv3 license](https://github.com/hagezi/dns-blocklists/blob/main/LICENSE). The importer extracts and sorts plain domain rules, retaining scam entries independently of ad and tracker lists.
 
