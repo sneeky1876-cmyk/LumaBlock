@@ -7,19 +7,16 @@ A local-first Manifest V3 ad and tracker blocker for desktop Chromium 145+. This
 1. Download the private release ZIP and extract it to a permanent folder. Alternatively clone this repository and use the `extension` directory directly.
 2. Open `chrome://extensions` in Chrome or `edge://extensions` in Edge. Enable **Developer mode** and click **Load unpacked**.
 3. Select the directory containing **manifest.json**. Keep it in place. Pin LumaBlock using the extensions menu and reload existing websites.
-4. Open a normal HTTP or HTTPS site. The badge counts blocks across navigations in the current tab. Click the shield to see that tab's count and the last seven days of blocking. Click the gear for settings.
+4. Open a normal HTTP or HTTPS site. The badge counts blocks across navigations in the current tab. Click the shield to see the last seven days of blocking. Enable **Preferences → Show tab details in the popup** to display the per-tab count and recent requests. Click the gear for settings.
 
 Chrome 145 introduced [top-frame domain exclusions](https://developer.chrome.com/docs/extensions/reference/api/declarativeNetRequest#type-RuleCondition). Older browsers and Firefox are unsupported. Browser-internal pages and other restricted pages may have no site control. Chromium is the tested engine. Other Chromium variants may have different policies.
 
 ## Controls
 
-- **Popup** uses Chrome’s [local favicon cache](https://developer.chrome.com/docs/extensions/how-to/ui/favicons) with the favicon permission. A site initial is used when the tab has no icon. Activity shows weekly totals. Requests shows the tab’s recent blocks.
-- **Site rules in the popup** and **Advanced → My rules** share the same third-party block rules. Use one line per rule, such as `example.org 3p-script block`. Supported types are `3p-script`, `3p-frame`, `3p-media`, `3p-font`, `3p-image` and `3p-xhr`. Rules apply on the named site and subdomains. Remove inherited rules in the editor. Auto leaves regular filters in control. Rules are included in settings backups. Reload tabs after changes. Blocking entire resource types can break sites.
-- Press **/** to search Advanced settings and **Ctrl+S** or **Cmd+S** to apply either text editor. Toggle descriptions for more detail. Pause duration can be set from 5 minutes to 2 hours.
 - **Advanced → Settings** groups 33 switches by purpose. Search names, descriptions and keys, or select **Changed only** to see differences from the extension defaults. **Reset** restores one option. **Restore defaults** resets all 33 switches, including those outside the current search. It preserves global pause, lists, site rules and appearance.
 - **Advanced → My filters** accepts a local multiline list. Review the accepted and skipped counts and click **Apply changes**. **Revert** restores the last saved text. Clear and apply to remove all personal rules. The editor supports domains, hosts entries, basic domain exceptions, third-party filters, some path and resource options, and site-specific CSS selectors. Path rules share a 200-rule budget with imports. This is a subset of uBlock Origin syntax. Unsupported entries are skipped. The editor and imported files are separate from settings backups.
 - **Filter lists** searches and enables individual built-in sources. **Imports** accepts local files and HTTPS subscriptions. Scripts start off. Review the source and choose an exact hostname before enabling a trusted script. Turn on **Allow User Scripts** under the browser's extension details to run scripts. They can read and modify matching pages.
-- **Request log** shows up to 200 recent session entries with category and URL filters. The popup provides a configurable pause (15 minutes by default) and an element picker.
+- **Request log** shows up to 200 recent session entries with category and URL filters. The popup provides a 15-minute pause and an element picker.
 
 - **Streaming** includes [YouTube](docs/youtube.md) startup recovery and [Spotify and SoundCloud](docs/audio.md) web filtering. To prioritize Twitch continuity, turn on **Protection → Allow lower quality during Twitch ads**. Refresh Twitch after changing protection. The bundled [TwitchAdSolutions VAFT](docs/twitch.md) uses the native player for both video and audio.
 
@@ -62,6 +59,8 @@ npm run e2e
 Load `dist/LumaBlock` after building. Rebuild after edits, reload the extension in the extensions manager and refresh test pages. To work directly on source load `extension` instead. For Windows packaging run `Compress-Archive -Path dist/LumaBlock/* -DestinationPath dist/LumaBlock.zip -Force` before loading the build in a browser.
 
 Tests use an isolated temporary Chromium profile and a loopback HTTP fixture with browser-local hostname mappings. They verify request delivery at the server, popup denial, cosmetic hiding, counts, UI controls including the real action popup, refresh failure, due alarms and restart persistence. Screenshots go to ignored `output/`. Set `$env:LIVE='1'` in PowerShell before running the browser suite to include a real subscription download. The tests never use the user's browser profile. Unit tests cover parsing, limits, hostname validation, precedence and history retention.
+
+Run `node tests/memory.mjs` after building to measure retained background-worker JavaScript heap after garbage collection, rule reads during toggles and cold toggle times. Optionally pass an unpacked extension path to compare builds. The measurement excludes Chrome's native filtering engine and page memory. The worker keeps rule IDs and a weak reference to parsed filters. It loads the separate source index for custom list selections.
 
 Run `npm run refresh` to replace the bundled snapshot after review, and `node scripts/icons.mjs` to regenerate the PNG icons from the SVG. Filter updates in an installed extension change only its local cache. Code upgrades require replacing files and reloading the extension.
 

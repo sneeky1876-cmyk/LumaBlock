@@ -7,7 +7,7 @@ export const defaults = {
   gpc:true, trimReferer:true, unwrapLinks:true, autoRejectCookies:true, nativeAds:true,
   socialTrackers:true, ytHideShorts:false, ytClean:false, sponsorBlock:false,
   webrtc:true, fingerprint:true, httpsUpgrade:true, blockAbTests:true, privacySandbox:true,
-  siteResources:[], pauseMinutes:15, autoUpdate:true, theme:'system', allowlist:[], blocked:[], disabledFilters:[]
+  autoUpdate:true, theme:'system', allowlist:[], blocked:[], disabledFilters:[]
 }
 
 export const presets = {
@@ -49,37 +49,11 @@ export function normalize(value) {
   return domain
 }
 
-export const resourceTypes = {
-  '3p-script':'script', '3p-frame':'sub_frame', '3p-media':'media',
-  '3p-font':'font', '3p-image':'image', '3p-xhr':'xmlhttprequest'
-}
-
-export function parseResources(lines) {
-  if (!Array.isArray(lines) || lines.length > 2000) throw Error('Limit is 2,000 lines.')
-  const result = new Set()
-  lines.forEach((line,i)=>{
-    try {
-      if (typeof line !== 'string' || line.length > 512) throw Error('Invalid rule.')
-      if (!line.trim()) return
-      const [host,type,action,...extra] = line.trim().split(/\s+/)
-      if (!Object.hasOwn(resourceTypes,type) || action !== 'block' || extra.length)
-        throw Error('Expected a rule like example.org 3p-script block')
-      result.add(normalize(host)+' '+type+' block')
-    } catch (error) { throw Error('Line '+(i+1)+' · '+error.message) }
-  })
-  return [...result]
-}
-
 export function applyPatch(settings, patch) {
   const next = {...settings}
   for (const [key,value] of Object.entries(patch)) {
     if (!Object.hasOwn(defaults,key)) throw Error('Unknown setting.')
-    if (key === 'siteResources') {
-      next[key] = parseResources(value)
-    } else if (key === 'pauseMinutes') {
-      if (![5,15,30,60,120].includes(value)) throw Error('Invalid pause duration.')
-      next[key] = value
-    } else if (Array.isArray(defaults[key])) {
+    if (Array.isArray(defaults[key])) {
       if (key === 'disabledFilters') {
         if (!Array.isArray(value) || value.length > 100 || !value.every(v => typeof v === 'string' && v.length <= 200))
           throw Error('Invalid filter selection.')
@@ -192,7 +166,6 @@ trackingPaths.forEach((_,index)=>{ categories[100+index]='trackers' })
 adPaths.forEach((_,index)=>{ categories[200+index]='ads' })
 export const MAX_CUSTOM_PATHS = 200
 for (let i=0; i<MAX_CUSTOM_PATHS; i++) categories[500+i] = 'custom'
-Object.keys(resourceTypes).forEach((_,i)=>{ categories[700+i]='custom' })
 export const allRuleIds = [4, 13, 18, 19, 24, 25, 26, ...Object.keys(categories).map(Number)]
 
 function resolveLists(lists, disabledFilters=[]) {
@@ -239,10 +212,6 @@ export function compile(s, rawLists, imports=[], tempAllow=[]) {
     const priority = {extended:2,popups:3,ads:3,trackers:4,custom:5}[categories[id]]
     rules.push({id,priority,action:{type:'block'},condition})
   }
-  Object.entries(resourceTypes).forEach(([type,resource],i)=>{
-    const hosts = (s.siteResources || []).filter(line=>line.endsWith(' '+type+' block')).map(line=>line.split(' ')[0])
-    if (hosts.length) add(700+i,{topDomains:hosts,domainType:'thirdParty',resourceTypes:[resource]})
-  })
   function block(id, domains, thirdParty=false, topDomains) {
     if (!domains?.length) return
     const condition = {requestDomains:domains}

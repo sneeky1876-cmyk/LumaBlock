@@ -10,7 +10,6 @@ const alarm = 'check-lists'
 const tempAlarm = 'temp-expire'
 const FLUSH_DELAY = 250
 const NON_DNR_KEYS = new Set([
-  'pauseMinutes',
   'twitchPreview','twitchBanner','cosmetic','interstitials','strictPopups',
   'unwrapLinks','autoRejectCookies','nativeAds','ytHideShorts','ytClean',
   'sponsorBlock','fingerprint','autoUpdate','theme'
@@ -18,7 +17,11 @@ const NON_DNR_KEYS = new Set([
 
 let pending = Promise.resolve()
 let verified = false
-let dnrRuleCount = null
+// Retain IDs only. Chrome owns the large domain arrays after installation.
+let installedIds
+function rememberIds(rules) {
+  installedIds = new Set(rules.map(rule => rule.id))
+}
 
 function serialize(fn) {
   const operation = pending.then(fn)
@@ -142,11 +145,14 @@ async function install(settings, lists, imports, tempHosts) {
     }
     activeHosts = active.map(e => e.host)
   }
-  const rules = compile(settings, lists, imports ?? await importedLists(), activeHosts)
-  const existingIds = (await dnr.getDynamicRules()).map(r => r.id)
-  const removeRuleIds = [...new Set([...allRuleIds, ...existingIds])]
+  // Pausing needs only the IDs. The source index is used for custom list selections.
+  const rules = settings.enabled ? compile(settings,
+    lists ?? await currentLists(Boolean(settings.disabledFilters?.length)),
+    imports ?? await importedLists(), activeHosts) : []
+  if (!installedIds) rememberIds(await dnr.getDynamicRules())
+  const removeRuleIds = [...new Set([...allRuleIds, ...installedIds])]
   await dnr.updateDynamicRules({removeRuleIds, addRules: rules})
-  dnrRuleCount = rules.length
+  rememberIds(rules)
 }
 
 async function encode(data) {
@@ -161,19 +167,26 @@ async function decode(encoded) {
   return new Response(stream).json()
 }
 
-let listsCache = null
-let listsCacheTime = 0
-const LISTS_CACHE_TTL = 60000
-
-async function currentLists() {
-  if (listsCache && Date.now() - listsCacheTime < LISTS_CACHE_TTL) return listsCache
-  const {snapshot} = await local.get('snapshot')
+// Reuse a warm snapshot without pinning its parsed domains between operations.
+let listsCache
+async function packSnapshot(lists) {
+  const {bySource, ...merged} = lists
+  return {snapshot: await encode(merged), sourceSnapshot: await encode(bySource), filters: filterMetadata(lists)}
+}
+async function unpackSnapshot(snapshot, sourceSnapshot, needSources) {
+  const lists = await decode(snapshot)
+  if (needSources && !lists.bySource) lists.bySource = await decode(sourceSnapshot)
+  return lists
+}
+async function currentLists(needSources = true) {
+  const warm = listsCache?.deref()
+  if (warm && (!needSources || warm.bySource)) return warm
+  const {snapshot, sourceSnapshot} = await local.get(needSources ? ['snapshot','sourceSnapshot'] : 'snapshot')
   if (snapshot) {
     try {
-      const decoded = await decode(snapshot)
+      const decoded = await unpackSnapshot(snapshot, sourceSnapshot, needSources)
       if (validLists(decoded)) {
-        listsCache = decoded
-        listsCacheTime = Date.now()
+        listsCache = new WeakRef(decoded)
         return decoded
       }
     } catch (e) {
@@ -181,11 +194,10 @@ async function currentLists() {
     }
   }
   const seed = await bundled()
-  listsCache = seed
-  listsCacheTime = Date.now()
+  listsCache = new WeakRef(seed)
   if (snapshot) {
     try {
-      await local.set({snapshot: await encode(seed), filters: filterMetadata(seed)})
+      await local.set(await packSnapshot(seed))
     } catch (e) {
       console.warn('Could not persist recovered snapshot:', e?.message || e)
     }
@@ -240,12 +252,11 @@ async function editImports(patch) {
   }
   const listFiles = await encode(next)
   const listCosmetics = mergeListCosmetics(next)
-  const lists = await currentLists()
-  await install(settings || defaults, lists, next)
+  await install(settings || defaults, undefined, next)
   try {
     await local.set({...extra,listFiles, listCosmetics, listInfo: next.map(({domains, third, allow, paths, cosmetics, ...info}) => info)})
   } catch (error) {
-    await install(settings || defaults, lists, previous)
+    await install(settings || defaults, undefined, previous)
     throw error
   }
 }
@@ -269,19 +280,22 @@ async function applyWebRtcPolicy(settings) {
 async function commit(settings, lists, replace = false, tempHosts, imports) {
   const changes = {settings}
   if (replace) {
-    listsCache = lists
-    listsCacheTime = Date.now()
-    Object.assign(changes, {snapshot: await encode(lists), filters: filterMetadata(lists)})
+    Object.assign(changes, await packSnapshot(lists))
   }
   await install(settings, lists, imports, tempHosts)
   try {
     await local.set(changes)
+    if (replace) listsCache = new WeakRef(lists)
   } catch (error) {
     const {settings: previous} = await local.get('settings')
-    await install(previous || defaults, await currentLists())
+    await install(previous || defaults)
     throw error
   }
   await applyWebRtcPolicy(settings)
+  await restoreBadges(settings)
+}
+
+async function restoreBadges(settings) {
   await chrome.action.setBadgeBackgroundColor({color: settings.enabled ? '#0e4f48' : '#475569'})
   await chrome.action.setBadgeTextColor?.({color: '#f0fdfa'}).catch(() => {})
   if (!dnr.onRuleMatchedDebug && dnr.setExtensionActionOptions) {
@@ -347,12 +361,12 @@ chrome.tabs.onUpdated.addListener((id, change) => {
 })
 
 async function initializeUnlocked() {
-  const {settings, filters, snapshot} = await local.get(['settings', 'filters', 'snapshot'])
+  const {settings, filters, snapshot, sourceSnapshot} = await local.get(['settings', 'filters', 'snapshot', 'sourceSnapshot'])
   const seed = await bundled()
   let lists = seed
   if (filters?.scams && filters.updated >= seed.updated && snapshot) {
     try {
-      const cached = await decode(snapshot)
+      const cached = await unpackSnapshot(snapshot, sourceSnapshot, true)
       const seedSources = Object.keys(seed.bySource || seed.counts || {})
       const cachedSources = Object.keys(cached?.bySource || {})
       const hasMatchingSources = cached?.bySource &&
@@ -366,8 +380,10 @@ async function initializeUnlocked() {
   if (expired) await local.set({tempAllow: active})
   await scheduleTempAlarm(active)
   const mergedSettings = {...defaults, ...(settings && typeof settings === 'object' ? settings : {})}
-  await commit(mergedSettings, lists, lists === seed, active.map(e => e.host))
-  await applyWebRtcPolicy(mergedSettings)
+  // Remove settings from the retired 0.19.0 site console on upgrade.
+  delete mergedSettings.siteResources
+  delete mergedSettings.pauseMinutes
+  await commit(mergedSettings, lists, lists === seed || !sourceSnapshot, active.map(e => e.host))
   await local.remove('lists')
   if (!await chrome.alarms.get(alarm)) await chrome.alarms.create(alarm, {periodInMinutes: 360})
   await pruneDeadTabSession()
@@ -377,7 +393,8 @@ async function initializeUnlocked() {
 async function ensureInitializedUnlocked(forceCheck = false) {
   if (verified && !forceCheck) return
   const {settings, filters, listInfo = []} = await local.get(['settings', 'filters', 'listInfo'])
-  if (!settings || typeof settings !== 'object' || !filters || typeof filters.ads !== 'number') {
+  if (!settings || typeof settings !== 'object' || !filters || typeof filters.ads !== 'number' ||
+      Object.hasOwn(settings,'siteResources') || Object.hasOwn(settings,'pauseMinutes')) {
     await initializeUnlocked()
     return
   }
@@ -389,13 +406,14 @@ async function ensureInitializedUnlocked(forceCheck = false) {
     await scheduleTempAlarm(active)
   }
   const existing = await dnr.getDynamicRules()
-  dnrRuleCount = existing.length
+  rememberIds(existing)
   const hasEnabledImports = Array.isArray(listInfo) && listInfo.some(i => i?.kind === 'list' && i.enabled)
   const activeHosts = active.map(e => e.host)
   if (missingKeys || expired || dnrNeedsRepair(existing, effectiveSettings, activeHosts, hasEnabledImports)) {
-    await commit(effectiveSettings, await currentLists(), false, activeHosts)
+    await commit(effectiveSettings, undefined, false, activeHosts)
   } else {
     await applyWebRtcPolicy(effectiveSettings)
+    if (!verified) await restoreBadges(effectiveSettings)
   }
   if (!await chrome.alarms.get(alarm)) await chrome.alarms.create(alarm, {periodInMinutes: 360})
   if (!verified) await pruneDeadTabSession()
@@ -408,7 +426,8 @@ function ensureInitialized(forceCheck = false) {
 }
 
 chrome.runtime.onInstalled.addListener(() => serialize(initializeUnlocked))
-chrome.runtime.onStartup.addListener(() => serialize(initializeUnlocked).then(check))
+// Installed dynamic rules survive restarts. Verify them before rebuilding.
+chrome.runtime.onStartup.addListener(() => ensureInitialized(true).then(check))
 
 async function fetchSubscriptionUpdates() {
   const current = await importedLists()
@@ -494,7 +513,7 @@ chrome.alarms.onAlarm.addListener(a => {
       if (expired) await local.set({tempAllow: active})
       await scheduleTempAlarm(active)
       const {settings} = await local.get('settings')
-      await install(settings || defaults, await currentLists(), undefined, active.map(e => e.host))
+      await install(settings || defaults, undefined, undefined, active.map(e => e.host))
     })
   }
 })
@@ -567,11 +586,7 @@ chrome.tabs.onRemoved.addListener(id => {
   })
 })
 
-async function buildHealth(settings, filters, listInfo, forceDnr = false) {
-  if (forceDnr || dnrRuleCount === null) {
-    const rules = await dnr.getDynamicRules()
-    dnrRuleCount = rules.length
-  }
+async function buildHealth(settings, filters, listInfo) {
   const counts = filters?.counts || {}
   const titles = Object.keys(counts)
   const disabled = new Set(settings?.disabledFilters || [])
@@ -584,7 +599,7 @@ async function buildHealth(settings, filters, listInfo, forceDnr = false) {
   const lastRefreshError = filters?.error || ''
   const lastRefreshStatus = lastRefreshError ? 'error' : (lastUpdated ? 'ok' : 'bundled')
   return {
-    dnrRules: dnrRuleCount,
+    dnrRules: installedIds.size,
     activeLists,
     totalLists: titles.length,
     customLists,
@@ -596,7 +611,7 @@ async function buildHealth(settings, filters, listInfo, forceDnr = false) {
   }
 }
 
-async function handle({type, patch, beforeRules, tabId, host, minutes, selector, data}) {
+async function handle({type, patch, popup, tabId, host, minutes, selector, data}) {
   if (type === 'imports') {
     if (patch) {
       let preparedPatch = patch
@@ -621,16 +636,14 @@ async function handle({type, patch, beforeRules, tabId, host, minutes, selector,
   if (type === 'health') {
     await ensureInitialized(true)
     const {settings, filters, listInfo = []} = await local.get(['settings', 'filters', 'listInfo'])
-    const health = await buildHealth(settings || defaults, filters, listInfo, true)
+    const health = await buildHealth(settings || defaults, filters, listInfo)
     return {ok: true, health}
   }
   if (type === 'securityCheck') {
     await ensureInitialized(true)
     const {settings, filters} = await local.get(['settings', 'filters'])
     const s = {...defaults, ...(settings || {})}
-    const rules = await dnr.getDynamicRules()
-    dnrRuleCount = rules.length
-    const ruleIds = new Set(rules.map(r => r.id))
+    const ruleIds = installedIds
     let webrtcPolicy = 'unknown'
     try {
       const res = await chrome.privacy?.network?.webRTCIPHandlingPolicy?.get({})
@@ -645,7 +658,7 @@ async function handle({type, patch, beforeRules, tabId, host, minutes, selector,
     return {
       ok: true,
       checks: {
-        dnrActive: Boolean(s.enabled && rules.length > 0),
+        dnrActive: Boolean(s.enabled && ruleIds.size > 0),
         scamShield: Boolean(s.enabled && s.scams && ruleIds.has(9)),
         httpsUpgrade: Boolean(s.enabled && s.httpsUpgrade && ruleIds.has(26)),
         webrtcPolicy,
@@ -662,12 +675,13 @@ async function handle({type, patch, beforeRules, tabId, host, minutes, selector,
   if (type === 'state') {
     await ensureInitialized()
     if (hasPendingBatch()) await flush()
-    let {settings, filters, stats, cosmeticRules = {}, listInfo = []} =
-      await local.get(['settings', 'filters', 'stats', 'cosmeticRules', 'listInfo'])
+    const keys = popup ? ['settings','filters','stats','showTabDetails'] : ['settings','filters','stats','cosmeticRules','listInfo','showTabDetails']
+    let {settings, filters, stats, cosmeticRules = {}, listInfo = [], showTabDetails = false} =
+      await local.get(keys)
     if (!settings || !filters) {
       await ensureInitialized(true)
-      ;({settings, filters, stats, cosmeticRules = {}, listInfo = []} =
-        await local.get(['settings', 'filters', 'stats', 'cosmeticRules', 'listInfo']))
+      ;({settings, filters, stats, cosmeticRules = {}, listInfo = [], showTabDetails = false} =
+        await local.get(keys))
     }
     let {active: activeTemp, expired} = await readTempAllow()
     if (expired) {
@@ -677,12 +691,13 @@ async function handle({type, patch, beforeRules, tabId, host, minutes, selector,
           await local.set({tempAllow: latest.active})
           await scheduleTempAlarm(latest.active)
           const {settings: currentSettings} = await local.get('settings')
-          await install(currentSettings || defaults, await currentLists(), undefined, latest.active.map(e => e.host))
+          await install(currentSettings || defaults, undefined, undefined, latest.active.map(e => e.host))
         }
         return latest.active
       })
     }
-    const {tabCounts = {}, tabLogs = {}} = await session.get(['tabCounts', 'tabLogs'])
+    const {tabCounts = {}, tabLogs = {}} = Number.isInteger(tabId)
+      ? await session.get(!popup || showTabDetails ? ['tabCounts','tabLogs'] : 'tabCounts') : {}
     let currentHost = ''
     if (Number.isInteger(tabId)) {
       const reply = await chrome.tabs.sendMessage(tabId, {type: 'hostname'}, {frameId: 0}).catch(() => '')
@@ -695,9 +710,9 @@ async function handle({type, patch, beforeRules, tabId, host, minutes, selector,
       }
     }
     const tempEntry = currentHost ? activeTemp.find(e => currentHost === e.host || currentHost.endsWith('.' + e.host)) : null
-    const health = await buildHealth(settings, filters, listInfo, false)
+    const health = popup ? undefined : await buildHealth(settings, filters, listInfo)
     return {
-      settings, filters, stats: safeStats(stats), cosmeticRules, host: currentHost,
+      settings, showTabDetails, filters: popup ? undefined : filters, stats: safeStats(stats), cosmeticRules, host: currentHost,
       allowedBy: exception(currentHost, settings),
       tempUntil: tempEntry?.until || 0, tempHost: tempEntry?.host || '',
       tabCount: tabCounts[tabId] || 0, tabLog: tabLogs[tabId] || [],
@@ -709,11 +724,9 @@ async function handle({type, patch, beforeRules, tabId, host, minutes, selector,
     await serialize(async () => {
       await ensureInitializedUnlocked()
       const {settings} = await local.get('settings')
-      if (beforeRules !== undefined && beforeRules !== (settings?.siteResources || []).join('\n'))
-        throw Error('Site rules changed elsewhere. Review the latest rules before saving.')
       const next = applyPatch(settings || defaults, patch)
       if (Object.keys(patch).some(k => !NON_DNR_KEYS.has(k) || k === 'httpsUpgrade' || k === 'blockAbTests' || k === 'webrtc' || k === 'privacySandbox'))
-        await commit(next, await currentLists())
+        await commit(next)
       else await local.set({settings: next})
     })
   }
@@ -727,7 +740,7 @@ async function handle({type, patch, beforeRules, tabId, host, minutes, selector,
     await local.set({tempAllow: nextActive})
     await scheduleTempAlarm(nextActive)
     const {settings} = await local.get('settings')
-    await install(settings || defaults, await currentLists(), undefined, nextActive.map(e => e.host))
+    await install(settings || defaults, undefined, undefined, nextActive.map(e => e.host))
   })
   else if (type === 'tempResume') await serialize(async () => {
     await ensureInitializedUnlocked()
@@ -737,7 +750,7 @@ async function handle({type, patch, beforeRules, tabId, host, minutes, selector,
     await local.set({tempAllow: nextActive})
     await scheduleTempAlarm(nextActive)
     const {settings} = await local.get('settings')
-    await install(settings || defaults, await currentLists(), undefined, nextActive.map(e => e.host))
+    await install(settings || defaults, undefined, undefined, nextActive.map(e => e.host))
   })
   else if (type === 'removeCosmetic') await serialize(async () => {
     await ensureInitializedUnlocked()
@@ -836,7 +849,6 @@ async function handle({type, patch, beforeRules, tabId, host, minutes, selector,
       await ensureInitializedUnlocked()
       let nextImports
       let importStorage
-      const lists = await currentLists()
       const {settings: previousSettings} = await local.get('settings')
       if (fetchedSubs.length) {
         let updated = await importedLists()
@@ -871,11 +883,11 @@ async function handle({type, patch, beforeRules, tabId, host, minutes, selector,
           listInfo: updated.map(({domains, third, allow, paths, cosmetics, ...info}) => info)
         }
       }
-      await commit(next, lists, false, undefined, nextImports)
+      await commit(next, undefined, false, undefined, nextImports)
       try {
         await local.set({cosmeticRules: nextCosmetics, ...(importStorage || {})})
       } catch (error) {
-        await commit(previousSettings || defaults, lists)
+        await commit(previousSettings || defaults)
         throw error
       }
     })
@@ -999,7 +1011,7 @@ chrome.commands?.onCommand.addListener(async command => {
         const allowedBy = exception(host, current)
         const allowlist = allowedBy ? current.allowlist.filter(d => d !== allowedBy) : [...current.allowlist, host]
         const next = applyPatch(current, {allowlist})
-        await commit(next, await currentLists())
+        await commit(next)
       })
     }
   } catch (e) { console.warn(e?.message || e) }

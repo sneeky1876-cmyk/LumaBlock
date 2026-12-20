@@ -114,6 +114,10 @@ try {
   await until(async()=>!(await state()).settings.extended)
   assert.ok(!(await match(extra)).includes(7))
   await set({extended:true})
+  await set({disabledFilters:['AdGuard DNS filter',"HaGeZi's Multi PRO",'oisd big']})
+  assert.ok(!(await match(extra)).includes(7))
+  await set({disabledFilters:[]})
+  assert.ok((await match(extra)).includes(7))
   console.log('PASS 21 subscriptions, scoped pixel filters and extended toggle')
   await ui.click('[href="#rules"]')
   const add = async (key,value)=>{
@@ -157,6 +161,16 @@ try {
   await page.bringToFront()
   await worker.evaluate(()=>chrome.action.openPopup())
   await until(()=>ui.evaluate(()=>chrome.extension.getViews({type:'popup'})[0]?.document.querySelector('#host')?.textContent==='www.site.test'))
+  const popupDetails = () => ui.evaluate(()=>{
+    const doc = chrome.extension.getViews({type:'popup'})[0].document
+    return {hidden:doc.querySelector('#log-card').hidden, status:doc.querySelector('#site-status').textContent}
+  })
+  assert.deepEqual(await popupDetails(), {hidden:true,status:'Protection active'})
+  await ui.evaluate(()=>document.querySelector('#tab-details').click())
+  await until(async()=>!(await popupDetails()).hidden)
+  assert.match((await popupDetails()).status,/blocked in this tab/)
+  await ui.evaluate(()=>chrome.storage.local.set({showTabDetails:false}))
+  await until(async()=>(await popupDetails()).hidden)
   const toggleSite = ()=>ui.evaluate(()=>chrome.extension.getViews({type:'popup'})[0].document.querySelector('#site').click())
   await toggleSite()
   await until(async()=> (await state()).settings.allowlist.includes('www.site.test'))

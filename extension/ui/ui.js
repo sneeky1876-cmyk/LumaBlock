@@ -1,4 +1,4 @@
-import {dateKey, normalize, presets, resourceTypes} from '../core.js'
+import {dateKey, normalize, presets} from '../core.js'
 import {sources} from '../filters.js'
 
 const $ = id => document.getElementById(id)
@@ -28,8 +28,6 @@ function formatBytes(bytes) {
 const icons = {
   menu:'<path d="M3 6h18M3 12h18M3 18h18"/>',
   pick:'<path d="M8 3H4a1 1 0 0 0-1 1v4m13-5h4a1 1 0 0 1 1 1v4M3 16v4a1 1 0 0 0 1 1h4m13-5v4a1 1 0 0 1-1 1h-4"/><circle cx="12" cy="12" r="4"/>',
-  pause:'<path d="M8 5v14m8-14v14" stroke-width="3"/>',
-  play:'<path d="M6 4v16l13-8Z"/>',
   sliders:'<path d="M3 7h3m5 0h10M3 17h10m5 0h3"/><circle cx="8.5" cy="7" r="2.5"/><circle cx="15.5" cy="17" r="2.5"/>',
   upload:'<path d="M12 16V3m-5 5 5-5 5 5M4 15v5h16v-5"/>',
   list:'<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
@@ -46,7 +44,7 @@ for (const el of document.querySelectorAll('[data-icon]')) {
 }
 
 // Contour lines behind the protection control.
-if (!popup) for(let i=0;i<30;i++) {
+for(let i=0;i<30;i++) {
   const path=document.createElementNS('http://www.w3.org/2000/svg','path')
   path.setAttribute('d',`M -15 ${144+4*i} C 166 ${160-9*i}, 198 ${-147+10*i}, 322 ${13+5*i} S 475 ${180-8*i}, 526 ${8-4*i}`)
   $('waves').append(path)
@@ -360,7 +358,7 @@ function notify(message) {
 async function refresh() {
   const ticket = ++request
   try {
-    const next = await send({type:'state', tabId})
+    const next = await send({type:'state', tabId, popup})
     if (ticket !== request) return
     if (next.error) throw Error(next.error)
     const {settings, host, allowedBy, tempUntil, tempHost, tabCount, tabLog=[], cosmeticRules={}, filters, stats, health} = next
@@ -397,24 +395,13 @@ async function refresh() {
         !settings.enabled ? 'Global protection paused' :
         allowedBy ? 'Paused on ' + allowedBy :
         tempActive ? 'Paused for ' + minsLeft + 'm on ' + tempHost :
-        format(tabCount) + ' blocked in this tab'
+        next.showTabDetails ? format(tabCount) + ' blocked in this tab' : 'Protection active'
       $('temp-pause').disabled = !settings.enabled || !host || !!allowedBy
-      $('pause-label').textContent = tempActive ? 'Resume now' : 'Pause '+settings.pauseMinutes+'m'
-      $('temp-pause').querySelector('svg').innerHTML = tempActive ? icons.play : icons.pause
-      $('initial').textContent = host?.replace(/^www\./,'')[0]?.toUpperCase() || '–'
-      for (const button of $('resource-grid').children) {
-        const type = button.dataset.resource
-        const owners = settings.siteResources.filter(line=>line.endsWith(' '+type+' block')).map(line=>line.split(' ')[0])
-        const parent = owners.find(d=>host?.endsWith('.'+d))
-        button.disabled = $('site').getAttribute('aria-checked') !== 'true' || !!parent
-        button.title = parent ? 'Inherited from '+parent : 'Toggle '+type
-        button.setAttribute('aria-pressed',String(!!parent || owners.includes(host)))
-      }
+      $('temp-pause').textContent = tempActive ? 'Resume now' : 'Pause 15m'
       $('pick').disabled = !settings.enabled || !host || !!allowedBy || tempActive
-      $('log-summary').textContent = tabLog.length
-      $('empty-log').hidden = !!tabLog.length
-      if (!tabLog.length) $('tab-log').replaceChildren()
+      $('log-card').hidden = !tabLog.length
       if (tabLog.length) {
+        $('log-summary').textContent = 'Blocked on this tab (' + tabLog.length + ')'
         if (JSON.stringify(state?.tabLog) !== JSON.stringify(tabLog)) {
           $('tab-log').replaceChildren()
           const seen = new Map()
@@ -446,6 +433,8 @@ async function refresh() {
       renderHealth(health, settings.enabled)
       renderSecurityOverview(settings, filters)
       $('theme').value = settings.theme
+      $('tab-details').disabled = false
+      $('tab-details').setAttribute('aria-checked',String(next.showTabDetails))
       if (filters) {
         $('filters').textContent = format(filters.ads || 0) + ' ad domains · ' + format(filters.trackers || 0) + ' tracker domains'
         if (filters.counts) {
@@ -514,44 +503,13 @@ async function mutate(message, success) {
     await refresh()
   }
 }
-const set = (patch, beforeRules) => mutate({type:'set', patch, beforeRules}, popup && 'Saved. Reload this tab to apply changes.')
+const set = patch => mutate({type:'set', patch}, popup && 'Saved. Reload this tab to apply changes.')
 for (const toggle of document.querySelectorAll('[data-toggle]')) {
   const key = toggle.dataset.toggle
   toggle.onclick = () => set({[key]:!state.settings[key]})
 }
 if (popup) {
-  const [tab] = await chrome.tabs.query({active:true,currentWindow:true})
-  tabId = tab?.id
-  if (tab?.favIconUrl && /^https?:/.test(tab.url)) {
-    const url = new URL(chrome.runtime.getURL('/_favicon/'))
-    url.searchParams.set('pageUrl',tab.url)
-    url.searchParams.set('size','32')
-    $('favicon').onload = () => {
-      $('initial').hidden = true
-      $('favicon').hidden = false
-    }
-    $('favicon').src = url.href
-  }
-  const tabs = document.querySelectorAll('.subnav button')
-  for (const button of tabs) button.onclick = () => {
-    for (const item of tabs) {
-      item.setAttribute('aria-pressed',String(item===button))
-      $(item.getAttribute('aria-controls')).hidden = item!==button
-    }
-  }
-  const names = {script:'Scripts',sub_frame:'Frames',media:'Media',font:'Fonts',image:'Images',xmlhttprequest:'Fetch / XHR'}
-  for (const [type,resource] of Object.entries(resourceTypes)) {
-    const button = element('button',$('resource-grid'),names[resource])
-    button.disabled = true
-    button.dataset.resource = type
-    button.onclick = async () => {
-      const rule = state.host+' '+type+' block'
-      const rules = state.settings.siteResources
-      $('resource-grid').inert = true
-      try { await set({siteResources:rules.includes(rule) ? rules.filter(r=>r!==rule) : [...rules,rule]},rules.join('\n')) }
-      finally { $('resource-grid').inert = false }
-    }
-  }
+  tabId = (await chrome.tabs.query({active:true,currentWindow:true}))[0]?.id
   $('options').onclick = () => chrome.runtime.openOptionsPage()
   $('reload').onclick = async () => { if (tabId != null) await chrome.tabs.reload(tabId); window.close() }
   $('site').onclick = () => {
@@ -563,7 +521,7 @@ if (popup) {
   $('temp-pause').onclick = () => {
     const {host, tempUntil, tempHost} = state
     if (tempUntil > Date.now()) mutate({type:'tempResume', host:tempHost}, 'Protection resumed. Reload to apply.')
-    else mutate({type:'tempPause', host, minutes:state.settings.pauseMinutes}, 'Paused for '+state.settings.pauseMinutes+' minutes. Reload to apply.')
+    else mutate({type:'tempPause', host, minutes:15}, 'Paused for 15 minutes. Reload this tab to apply.')
   }
   $('pick').onclick = async () => {
     try {
@@ -617,6 +575,10 @@ if (popup) {
   $('logger-category').onchange = renderLogger
   $('version').textContent = 'LumaBlock v' + chrome.runtime.getManifest().version
   $('manage').onclick = () => { location.hash = 'protection' }
+  $('tab-details').onclick = async () => {
+    try { await chrome.storage.local.set({showTabDetails: !state.showTabDetails}) }
+    catch (error) { notify(error.message) }
+  }
   $('theme').onchange = e => set({theme:e.target.value})
   $('reset').onclick = () => {
     if (confirm('Permanently clear your block counts?')) mutate({type:'reset'},'Statistics cleared')
@@ -678,6 +640,17 @@ if (popup) {
     }
   }
 }
-chrome.storage.local.onChanged.addListener(refresh)
+chrome.storage.local.onChanged.addListener(changes => {
+  if (!popup && document.hidden) return
+  // Statistics arrive in batches. Avoid fetching settings, rules and diagnostics
+  // or rebuilding the options dashboard just to update the chart.
+  if (!popup && changes.stats?.newValue && Object.keys(changes).length === 1 && state) {
+    chart(changes.stats.newValue)
+    state.stats = changes.stats.newValue
+    if (!$('logger').hidden) loadLogger()
+    return
+  }
+  refresh()
+})
 document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh() })
 await refresh()
